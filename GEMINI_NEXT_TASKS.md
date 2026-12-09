@@ -2,7 +2,9 @@
 
 > **읽는 사람**: PC에서 Antigravity(`agy`) / Gemini CLI로 이 저장소를 구현하는 작업자.
 > **먼저 읽을 것**: `AGENTS.md` → `GEMINI.md`(버전·검증·자동 커밋 규칙, 충돌 시 이 문서보다 우선) → `README.md` → `kids-app/README.md`.
-> **작성 기준**: 2026-12-07 01:20 KST · `main` = `f9327e1` · **land-rpg `v8.18.0`** · **kids-app 4단계 완료**
+> **작성 기준**: 2026-12-10 06:20 KST · `main` = `0212c2e` · **land-rpg `v8.18.0`** · **kids-app 4단계 완료**
+> **지금 할 작업(2026-12-10 큐 3건)**: `LR-1`(회귀 검증) → `LR-2`(랭킹 범위 방어) → `KIDS-1`(세이브 코드). 실행 명세는 **§1-A**에 있다.
+> **PC에서 붙여넣을 한 줄**: `E:\project\2027\land-rpg 에서 git pull 후 GEMINI_NEXT_TASKS.md §1-A의 LR-1(회귀 검증)을 먼저 실행하고, tools/verify_v3.py 통과 후 push해줘`
 > **라이브**: land-rpg <https://hyosungkwon.github.io/land-rpg/> · 유아의 놀이터 <https://hyosungkwon.github.io/land-rpg/kids-app/> · 통합 포털 <https://hyosungkwon.github.io/>
 > **PC에서 붙여넣을 한 줄**: `E:\project\2027\land-rpg 에서 git pull 후 GEMINI_NEXT_TASKS.md의 LR-1(회귀 검증) → KIDS-1(세이브 코드) 순서로 구현하고, tools/verify_v3.py 와 kids-app/tools/stamp.py 통과 후 push해줘`
 
@@ -30,11 +32,92 @@
 **land-rpg (`v3.0` → `v8.18.0`)**: 게스트 전용 단일 골드 경제 · 장비 55종 카탈로그·5등급·고유 옵션·프리셋/각성/자동분해 · 펫(동료·진화 3단계·파견) · 전직 6단계(궁극기·스킬 룬) · 황금 던전 · 일일 보스/일일 소탕 · 도전의 탑(무한) · 미션 30단계·업적 36종·도감 v2 · 호재 뉴스·권역 세트 7종·랜드마크·전국 229 시군구·급매 경매·부동산 시너지 · 환생(초월)·무한 스테이지 · 세이브 코드 내보내기/불러오기 · 몬스터 이동/공격 모션·다굴 전투·35종 몬스터 · 사냥 서브 탭 · 테마 배경 8종 · 클라우드 세이브(선택)·랭킹 4종 · 월드 레이드·명예 영주·동맹/객원 용병·영주 결투장.
 **kids-app (1~4단계)**: 그림 놀이(20색·붓 7종·주제 26개 일치율) · 퍼즐 30 · 기억력/풍선/틀린그림/미로 · 미니 피아노 · 색칠 12도안·꾸미기 · 학습(수학·영어·시계·단어·받아쓰기·빠른덧셈·생활상식) · 낚시 · 친구 교감(간식·쓰다듬기·이름) · 오늘의 미션 · 내 작품 전시관 · 부모님 메뉴(사용 타이머·오늘 요약) · 둘이 같이하기 3종(기억력 대결·스플릿 덧셈·릴레이 그림).
 
-**버전·캐시 규칙(매 작업)**: `src/data.js` `APP_VERSION` + `sw.js` `VERSION`(`land-rpg-v<버전>-r<n>`) + `tools/verify_v3.py` 기대값 + README 변경 이력. kids-app 파일을 고치면 `python3 kids-app/tools/stamp.py`로 **주소 해시를 다시 붙인다**(빠뜨리면 폰이 옛 파일을 계속 쓴다).
+**버전·캐시 규칙(매 작업)**: `src/data.js` `APP_VERSION` + `sw.js` `VERSION`(`land-rpg-v<버전>-r<n>`) + `tools/verify_v3.py` 기대값(`EXPECTED_VER`) + README 변경 이력. kids-app 파일을 고쳤다면 **① `kids-app/index.html`의 해당 `<script src="js/<파일>.js?v=…">` 해시를 새 8자리로 바꾸고 ② `kids-app/sw.js`의 `CACHE`(`kids-app-v7` → `v8`)를 올린다.** (이 저장소에는 `kids-app/tools/stamp.py`가 **없다** — 예전 문서의 이 표현은 위 둘로 대체한다. 빠뜨리면 폰이 옛 파일을 계속 쓴다.)
 
 ---
 
-## 2. 다음 단계 — land-rpg
+## 1-A. 2026-12-10 PC 러너 작업 3건 — 실행 명세 (지금 할 작업)
+
+> 큐에 3건으로 나뉘어 들어간다. **각 건은 PC에서 10~20분** 안에 끝나야 한다(pc-runner 제한 30분). 범위를 줄여야 하면 **고칠 대상 수를 줄이고**(검증·문서는 유지) 남긴 것을 이 절 끝에 적고 커밋한다.
+> 공통: 시작 전 `git pull` → 끝나면 **버전·캐시·검증·README**까지 같은 커밋에 → `git push origin main`. `git push --force` 금지. **이미지·사운드 에셋은 만들지 않는다**(필요하면 목록만 적어 피클에 넘긴다).
+
+### Q1. [P0] `LR-1` v8.18.0 회귀 재검증 — 8일 공백 메우기 (검증 우선 · 고장이 있으면 그때만 수정)
+
+**왜**: 마지막 기능 커밋(11-28 `3ba3e31`) 이후 8일간 아무도 이 앱을 돌려 보지 않았다. **새 기능보다 “지금 깨진 게 없는지”가 먼저**다.
+
+**할 일(순서대로)**
+1. `python3 tools/verify_v3.py` — **939개 검사 통과** 확인(`EXPECTED_VER = "8.18.0"`). **실패 항목이 있으면 그것부터 고친다** — 고칠 때는 해당 파일만 최소 수정하고, 고친 내용을 README 변경 이력에 적는다.
+2. `python3 tools/balance_sim.py --hours 2` 정상 종료 · 골드 인플레/벽 구간이 비정상으로 벌어지지 않았는지 수치 3개를 README에 남긴다.
+3. 라이브 390×844에서 4탭(사냥·장비·부동산·설정) **가로 넘침 0** · 콘솔 에러 0 · 비행기 모드(오프라인) 재실행 정상(서비스워커 `CORE` 누락 0).
+4. **세이브 마이그레이션**: `tools/gen_savecode.py`로 구버전 느낌의 저장본을 만들어 ① 진행도 유지 ② 새 필드 기본값 ③ 게스트(클라우드 꺼짐) 유지 — 3항목 확인.
+5. 결과를 README 변경 이력에 `v8.18.1 (회귀 검증·핫픽스)` 형태로 남긴다. **고칠 것이 없으면 버전을 올리지 않고** “검증 완료” 커밋 메시지만 남긴다(코드 변경 0).
+
+**수용 기준**
+- [ ] `verify_v3.py` 939 통과(또는 고친 뒤 재실행 939) · `balance_sim.py` 정상 종료
+- [ ] 390px 4탭 넘침 0 · 콘솔 0 · 오프라인 재실행 정상
+- [ ] 구버전 저장본 마이그레이션 3항목 확인
+- [ ] 결과가 README(또는 커밋 메시지)에 **날짜와 수치**로 남는다
+
+**하지 말 것**: 새 기능·UI 개편·밸런스 수치 변경(검증 중 발견한 버그 수정 제외)
+
+### Q2. [P1] `LR-2` 클라우드 세이브·랭킹 범위 방어 — `src/cloud.js`
+
+**왜**: 랭킹은 **클라이언트가 보낸 값**을 그대로 보여 준다. Cloud Functions 없이 조작을 막을 수는 없지만(Spark 요금제), **말도 안 되는 값이 1등에 뜼는 것**은 줄일 수 있다.
+
+**할 일**
+1. `src/cloud.js`에 `RANK_LIMITS`를 신설한다(그대로 구현):
+   ```js
+   export const RANK_LIMITS = {
+     stage: { min: 1, max: 99999 },
+     totalAsset: { min: 0, max: 1e15 },
+     tower: { min: 0, max: 9999 },   // 랭킹 'tower' 지표(도전의 탑 최고 층)
+     daily: { min: 0, max: 1e15 },
+     rift: { min: 0, max: 9999 },
+   };
+   export function clampRankMetrics(raw)      // → { ok, values, rejected: ['stage', …] }
+   ```
+2. **업로드 전 검증**: `buildCloudDoc()`(또는 업로드 호출 직전)에서 `clampRankMetrics`를 거쳐 **범위 밖이면 그 지표를 업로드에서 제외**하고, 사용자에게 토스트 1줄(`랭킹 기록 일부가 비정상이라 전송에서 뺐어요 — 세이브는 그대로입니다`). **세이브(`land_rpg_unified_v3`)는 절대 건드리지 않는다.**
+3. **표시 측**: `rankRows()`에서 `RANK_LIMITS` 밖 값은 **목록에서 제외**(데이터를 지우지는 않는다 — 읽기만). 기존 `검증 안 됨` 툴팁 1줄은 유지.
+4. `tools/verify_v3.py`에 경계값 테스트 4건 추가: `stage=0` → 거부 · `stage=1`·`99999` → 통과 · `totalAsset=1e16` → 거부 · `tower=10000` → 거부.
+
+**수용 기준**
+- [ ] 범위 밖 지표 업로드 제외 + 로컬 세이브 보존(테스트로 고정)
+- [ ] 랭킹 목록에서 범위 밖 값 미표시 · 기존 기록(‘—’) 호환
+- [ ] `verify_v3.py` 943 통과(939 + 4)
+- [ ] 버전 `v8.19.0`(`src/data.js`·`sw.js`·`EXPECTED_VER`·README 동시) · 390px 넘침 0 · 콘솔 0
+
+**하지 말 것**: 자동 병합(2기기 충돌은 “비교 모달” 유지) · 랭킹 데이터 삭제 · Firebase 보안 규칙 변경
+
+### Q3. [P0] `KIDS-1` 유아의 놀이터 세이브 코드 — 내보내기/불러오기
+
+**왜**: 아이의 스티커·레벨·전시관 작품이 **`localStorage`(`kidsapp4` — `kids-app/js/core.js` `SAVE_KEY`) 하나에만** 있다. 폰을 바꾸거나 브라우저 데이터를 지우면 **되살릴 방법이 없다**. land-rpg는 `src/savecode.js`에서 이미 같은 방식을 썼다 — **그 형식만 참고**하고 kids-app 안에서 자체 구현한다(land-rpg 모듈을 import하지 않는다).
+
+**할 일**
+1. `kids-app/js/core.js`에 순수 함수를 추가한다(내보내기/불러오기 공용):
+   ```js
+   encodeKidsSave(obj)   // JSON → 압축(간단 LZ) → Base64 + 접두 'KIDS1-'
+   decodeKidsSave(str)   // 'KIDS1-' 검증 → Base64 → 압축 해제 → JSON. 실패 시 null
+   ```
+2. `kids-app/js/parent.js` 부모님 메뉴(`parent-modal`)에 두 버튼을 넣는다(부모님 확인 = 기존 `gate()` 곱셈을 반드시 거친다):
+   - `💾 놀이 기록 백업` → 코드 문자열 표시 + 복사 버튼 + `기록 크기(글자 수)` 표시
+   - `📥 불러오기` → 문자열 붙여넣기 → **미리보기**(스티커 수·레벨·전시관 작품 수·마지막 놀이 날짜) → `덮어쓰기` 확인 → 저장 후 새로고침
+3. 기본은 **그림 갤러리 제외**(`yua-draw-gallery-v1`·색칠 24장), `그림도 함께(용량 큼)` 체크박스로 포함. 포함 시 `1MB 근접` 경고.
+4. 잘못된 코드·다른 앱 코드(`KIDS1-` 아님)는 **거부하고 기존 저장을 건드리지 않는다**(안내 문구 1줄).
+5. 새 함수·버튼 문구에 맞춰 `kids-app/js/core.js`·`kids-app/js/parent.js`의 `index.html` `?v=` 해시와 `kids-app/sw.js` `CACHE`(`v8`)를 올린다.
+
+**수용 기준**
+- [ ] 내보내기 → 브라우저 저장 지우기 → 불러오기 → **스티커·레벨·친구 이름·미션 진행** 그대로
+- [ ] 그림 포함 ON이면 전시관 작품도 복원(용량 경고 표시) · OFF면 복원 안 됨
+- [ ] 잘못된 코드 → 거부 + 기존 기록 유지 · 다른 앱(`land_rpg_unified_v3`) 코드 → 거부
+- [ ] 부모님 곱셈 확인을 거치지 않으면 덮어쓰기 불가
+- [ ] `python3 tools/verify_v3.py` 통과(939 이상) · `kids-app` 390×844 미리보기(`kids-app/preview.html`)에서 넘침 0 · `window.__errs` 0
+- [ ] land-rpg 본체는 **한 줄도 바꾸지 않는다**(버전 올림 없음)
+
+**하지 말 것**: 아이용 화면에 백업/복원 버튼 노출 · 저장 키 변경(`kidsapp4` 유지) · 서버·계정·클라우드 업로드 추가
+
+---
+
+## 2. 다음 단계 — land-rpg (배경 설명 · 실행은 §1-A)
 
 ### LR-1. [P0 · 검증만] `v8.18.0` 회귀 재검증 — 8일 공백 메우기
 
@@ -90,6 +173,8 @@
 
 ## 3. 다음 단계 — 유아의 놀이터 (`kids-app/`)
 
+> KIDS-1은 **2026-12-10 큐 3건으로 실행 중**이다. 아래 내용은 배경 설명이다.
+
 ### KIDS-1. [P0] 세이브 코드 — 내보내기 / 불러오기
 
 **왜** — 지금 아이의 스티커·레벨·친구 상태·전시관 작품이 **`localStorage` 하나에만** 있다. 폰을 바꾸거나 브라우저 데이터를 지우면 **전부 사라지고 되살릴 방법이 없다**. land-rpg는 v3.6에서 이미 세이브 코드를 넣었다 — 같은 방식으로 해결한다.
@@ -105,7 +190,7 @@
 - [ ] 내보내기 → 브라우저 저장 지우기 → 불러오기 → 스티커·레벨·친구 이름·미션 진행이 그대로
 - [ ] 그림 포함 옵션 ON이면 전시관 작품도 복원(용량 경고 표시)
 - [ ] 잘못된 코드 입력 시 기존 기록 유지 + 안내
-- [ ] `kids-app/tools/stamp.py` 재실행 후 라이브에서 확인
+- [ ] `kids-app/index.html` `?v=` 해시·`kids-app/sw.js` `CACHE` 갱신 후 라이브에서 확인
 
 ### KIDS-2. [P1] 부모님 주간 리포트
 
@@ -163,7 +248,7 @@
 
 - **저장 키를 바꾸지 않는다** — land-rpg `land_rpg_unified_v3` · kids-app `kidsapp4` · 그림 `yua-draw-gallery-v1`. 새 필드는 `defaultState`/`normalizeState`(kids-app은 `core.js` 기본값)에서 **구 저장본 마이그레이션**과 함께 넣는다.
 - `sw.js` `CORE` 목록에 새 파일 등록을 빠뜨리지 않는다(오프라인에서 깨진다).
-- kids-app 파일을 고쳤는데 `kids-app/tools/stamp.py`를 안 돌리지 않는다(폰이 캐시된 옛 파일을 계속 쓴다).
+- kids-app 파일을 고쳤는데 `kids-app/index.html`의 `?v=` 해시와 `kids-app/sw.js` `CACHE`를 안 올리지 않는다(폰이 캐시된 옛 파일을 계속 쓴다).
 - **land-rpg 본체와 kids-app은 서로 건드리지 않는다**(`kids-app/README.md` 말미 규칙).
 - **이미지·사운드 에셋을 코드 작업자가 직접 그리지 않는다** — 필요한 목록을 이 문서에 적고 **Pickle(그림 담당)** 에게 넘긴다.
 - 사행성 표현(판돈·환전·현금)을 넣지 않는다. 포인트는 비현금.
@@ -183,7 +268,8 @@ python3 tools/balance_sim.py --hours 2     # 밸런스 리포트
 python3 -m http.server 8080                # http://localhost:8080 (390×844)
 
 # kids-app (파일 수정 후 필수)
-python3 kids-app/tools/stamp.py
+#   ① kids-app/index.html 의 해당 <script src="js/<파일>.js?v=…"> 해시를 새 8자리로
+#   ② kids-app/sw.js 의 CACHE 를 올린다 (kids-app-v7 → v8)
 #   미리보기: http://localhost:8080/kids-app/preview.html (390×844)
 
 # 라이브 확인
@@ -197,4 +283,4 @@ gh run list -R hyosungkwon/land-rpg --limit 5
 git add -A && git commit -m "feat(v8.19.0): ..." && git push origin main
 ```
 
-*기준 커밋 `f9327e1` · 2026-12-07 01:20 KST · 다음 갱신: LR-1(회귀 검증) 결과 + KIDS-1(세이브 코드) 완료 후*
+*기준 커밋 `0212c2e` · 2026-12-10 06:20 KST · 다음 갱신: §1-A의 Q1(LR-1 검증) · Q2(LR-2 범위 방어) · Q3(KIDS-1 세이브 코드) 완료 후*
