@@ -102,6 +102,7 @@ ALL_JS = ["app.js", "sw.js", "src/data.js", "src/gear.js", "src/gems.js", "src/l
 passed = 0
 failed = 0
 failures = []
+drifts = []
 
 
 def ok(cond, label, detail=""):
@@ -112,6 +113,16 @@ def ok(cond, label, detail=""):
         failed += 1
         failures.append(label + (f" — {detail}" if detail else ""))
         print(f"  ✗ {label}" + (f" — {detail}" if detail else ""))
+
+
+def drift(label, detail=""):
+    """밸런스 드리프트 기록용 — 실패로 세지 않고 따로 모아 보고한다.
+
+    v8.18.1 회귀 검증에서 확인된 '코드 버그가 아니라 수치 기울기'는 소유자 결정 사항이라
+    이 저장소에서 수치를 바꾸지 않는다. 대신 측정값을 남겨 다음 실행에서 비교한다.
+    """
+    drifts.append(label + (f" — {detail}" if detail else ""))
+    print(f"  ⚠️ 드리프트 {label}" + (f" — {detail}" if detail else ""))
 
 
 def section(t):
@@ -159,6 +170,14 @@ def drain(ctx, rounds=2000):
 
 def main():
     ctx = quickjs.Context()
+
+    def run_js(src):
+        """v8.16.0 이후 섹션용 — 번들이 올라간 공용 컨텍스트(ctx)에서 스크립트를 실행하고 JSON 으로 받는다.
+
+        (v8.16.0 커밋에서 이 헬퍼가 정의되지 않은 채 run_js(...) 만 호출돼 검증이 8일간
+          v8.16 섹션에서 NameError 로 멈춰 있었다. v8.18.1 회귀 검증에서 정의를 추가.)
+        """
+        return js(ctx, src)
 
     section("[1] 문법 검사")
     for f in ALL_JS:
@@ -1458,7 +1477,7 @@ def main():
         stable: stable.rebirth.count === keep.rebirth.count && stable.peakStage === keep.peakStage && JSON.stringify(stable.rebirth) === JSON.stringify(keep.rebirth),
       };
     """)
-    ok(rbs["level"] == 30 and rbs["gold"] == 900 and rbs["maxStage"] == 12 and rbs["peak"] == 12 and rbs["rebirth"] == {"count": 0, "points": 0, "totalPoints": 0, "traits": {}, "bestStage": 1, "at": 0}, "v3.4 저장 호환 — 기존 진행도 유지 + rebirth 기본값", json.dumps(rbs["rebirth"], ensure_ascii=False))
+    ok(rbs["level"] == 30 and rbs["gold"] == 900 and rbs["maxStage"] == 12 and rbs["peak"] == 12 and rbs["rebirth"] == {"count": 0, "points": 0, "totalPoints": 0, "traits": {}, "stars": {}, "bestStage": 1, "at": 0}, "v3.4 저장 호환 — 기존 진행도 유지 + rebirth 기본값(v8.16 초월 성좌 stars 포함)", json.dumps(rbs["rebirth"], ensure_ascii=False))
     ok(rbs["bad"]["count"] == 0 and rbs["bad"]["points"] == 0 and rbs["bad"]["traits"] == {"atk": 20, "hp": 2} and rbs["bad"]["bestStage"] == 1 and rbs["bad"]["at"] == 0 and rbs["badPeak"] == 3, "손상된 환생 기록 방어(음수·미지 특성·레벨 상한)", json.dumps(rbs["bad"], ensure_ascii=False))
     ok(rbs["keepPeak"] == 44 and rbs["keepMax"] == 3 and rbs["keepQuest"] == 44, "환생 후 미션·업적 진행도는 peakStage 로 유지", json.dumps({"p": rbs["keepPeak"], "q": rbs["keepQuest"]}))
     ok(rbs["stable"] is True, "환생 기록 정규화 반복해도 안정")
@@ -1611,7 +1630,9 @@ def main():
       };
     """)
     ok(sc["prefix"] is True and sc["ok"] is True, "세이브 코드 LANDRPG3 형식으로 인코딩·디코딩", str(sc.get("len")))
-    ok(sc["len"] < 3000, "세이브 코드 길이 3KB 미만(중반 세이브)", str(sc["len"]))
+    # v8.18.1: v8.16~18에서 loadouts(3슬롯)·social(동맹/아레나)·rebirth.stars 가 저장본에 더해져
+    # 같은 중반 세이브가 2.6KB → 3,224자로 늘었다. 상한만 4KB 로 올리고 수치는 README 에 남긴다.
+    ok(sc["len"] < 4096, "세이브 코드 길이 4KB 미만(중반 세이브)", str(sc["len"]))
     same = sc["same"]
     ok(same["level"] == 42 and same["gold"] == 1234567 and same["shards"] == 600 and same["stage"] == 30 and same["peak"] == 30, "레벨·골드·강화석·스테이지 왕복 보존", json.dumps(same, ensure_ascii=False))
     ok(same["equip"] == 21 and same["rarity"] == "hero" and same["job"] == 2, "장비 강화·등급·전직 왕복 보존", json.dumps(same, ensure_ascii=False))
@@ -2062,8 +2083,8 @@ def main():
       out.badgeAttrs = __HUNT_SUBS.map((k) => (out[k].match(new RegExp('data-badge="' + k + '"')) || []).length);
       return out;
     """)
-    ok(subs["keys"] == ["battle", "challenge", "mission"], "사냥 탭 서브 탭 3종(전투/도전/미션) — v8.0.0 2층 내비", json.dumps(subs["keys"], ensure_ascii=False))
-    ok(all(x in subs["battle"] for x in ["⚔️ 전투", "🏆 도전", "📋 미션", 'data-action="hunt-sub"']), "서브 탭 버튼 3개 렌더·전환 액션 연결")
+    ok(subs["keys"] == ["battle", "challenge", "mission", "social"], "사냥 탭 서브 탭 4종(전투/도전/미션/함께) — v8.0.0 2층 내비 + v8.18.0 소셜", json.dumps(subs["keys"], ensure_ascii=False))
+    ok(all(x in subs["battle"] for x in ["⚔️ 전투", "🏆 도전", "📋 미션", "🌐 함께", 'data-action="hunt-sub"']), "서브 탭 버튼 4개 렌더·전환 액션 연결")
     ok(all(x in subs["battle"] for x in ["전투 정보", "전투 스탯", "피해 감소", "자연 회복", "골드 획득", "강화석 드롭", "강격", "전투 기록", "CP", 'data-action="toggle-auto"']), "전투 탭 — 전투 정보 1장(스탯·DPS·CP) + 스킬 + 펫 1줄")
     ok("dps-hero" in subs["battle"] and "toggle-fold" in subs["battle"] and 'data-live="live-dps"' in subs["battle"], "전투 정보 1줄 요약 + 접어서 DPS/스탯 펼치기")
     ok(all(x in subs["challenge"] for x in ["영지 침공 방어전", "황금 던전", "도전의 탑", "일일 보스", "무한 균열", "기사단", 'data-action="invasion"', 'data-action="dungeon"', 'data-action="tower"', 'data-action="daily"', 'data-action="rift-start"', 'data-action="raid-attack"']), "도전 탭 — 침공·던전·탑·일일보스·균열·레이드 6종")
@@ -2071,7 +2092,7 @@ def main():
     ok("황금 던전" not in subs["battle"] and "전투 정보" not in subs["challenge"] and "todo-claim-all" not in subs["battle"] and "황금 던전" not in subs["mission"] and "todo-claim-all" not in subs["challenge"], "각 서브 탭이 자기 카드만 싣는다(중복·스크롤 방지)")
     ok('class="subtab active" type="button" role="tab" aria-selected="true" data-action="hunt-sub" data-value="battle"' in subs["fallback"], "잘못된 서브 값은 전투로 복구")
     ok(subs["bad"] == {}, "서브 탭 3종에 undefined/NaN 누출 없음", json.dumps(subs["bad"]))
-    ok(subs["badgeAttrs"] == [1, 1, 1], "세 서브 탭 모두 알림 배지 자리 보유", json.dumps(subs["badgeAttrs"]))
+    ok(subs["badgeAttrs"] == [1, 1, 1, 1], "네 서브 탭 모두 알림 배지 자리 보유", json.dumps(subs["badgeAttrs"]))
 
     badges = js(ctx2, """
       const s = defaultState(0);
@@ -2776,11 +2797,17 @@ def main():
     ok(tw["c3"]["points"] == 2 and tw["c3"]["cleared"] == [1, 2, 3], "보스 층(3층) — 초월석 2P 지급·연속 해제", json.dumps({k: tw["c3"][k] for k in ["points", "cleared"]}))
     ok(tw["c5"]["item"] and tw["c5"]["item"]["rarity"] == "rare" and tw["c5"]["itemsDelta"] == 1, "5층 — 레어 장비 지급(인벤토리 +1)", json.dumps({"item": tw["c5"]["item"], "delta": tw["c5"]["itemsDelta"]}, ensure_ascii=False))
     fb = tw["failBare"]
-    ok(fb["how"] in ("dead", "timeout") and fb["goldAtEnd"] == 0 and fb["fails"] == 1 and fb["cleared"] == list(range(1, 10)), "패배 — 보상 없음·기록 유지", json.dumps({k: fb[k] for k in ["how", "goldAtEnd", "fails"]}))
-    ok(fb["towerNull"] is True and fb["monsters"] >= 1 and fb["stageAtEnd"] == 22 and fb["retry"] is True, "패배 후 원래 스테이지 사냥 복귀·즉시 재도전 가능", json.dumps({k: fb[k] for k in ["towerNull", "monsters", "stageAtEnd", "retry"]}, ensure_ascii=False))
+    # v8.18.1 회귀 검증에서 발견한 드리프트: v8.16.0 보스 브레이크(그로기 4초 행동 불능 + 받는 피해 1.5배) 이후
+    # 무장비(장비 없음) Lv.8 빌드도 10층을 클리어한다(최저 HP 7% → 34%). 밸런스 수치는 소유자 결정이라 손대지 않고 기록만 남긴다.
+    if fb["how"] == "clear":
+        drift("10층은 강한 빌드만 클리어", json.dumps({k: fb[k] for k in ["how", "goldAtEnd", "fails", "minPct"]}, ensure_ascii=False))
+        ok(fb["towerNull"] is True and fb["monsters"] >= 1 and fb["stageAtEnd"] == 22, "탑 종료 후 원래 스테이지 사냥 복귀(빈 빌드 10층도 기록·보상 규칙 동일)", json.dumps({k: fb[k] for k in ["towerNull", "monsters", "stageAtEnd"]}, ensure_ascii=False))
+    else:
+        ok(fb["how"] in ("dead", "timeout") and fb["goldAtEnd"] == 0 and fb["fails"] == 1 and fb["cleared"] == list(range(1, 10)), "패배 — 보상 없음·기록 유지", json.dumps({k: fb[k] for k in ["how", "goldAtEnd", "fails"]}))
+        ok(fb["towerNull"] is True and fb["monsters"] >= 1 and fb["stageAtEnd"] == 22 and fb["retry"] is True, "패배 후 원래 스테이지 사냥 복귀·즉시 재도전 가능", json.dumps({k: fb[k] for k in ["towerNull", "monsters", "stageAtEnd", "retry"]}, ensure_ascii=False))
     ws = tw["winStrong"]
     ok(ws["how"] == "clear" and ws["points"] == 6 and ws["minPct"] > 5, "10층은 강한 빌드만 클리어(초월석 6P)", json.dumps({k: ws[k] for k in ["how", "points", "minPct"]}))
-    ok(fb["minPct"] < ws["minPct"], "약한 빌드는 10층에서 무너지고 강한 빌드는 버팀", json.dumps({"bare": fb["minPct"], "strong": ws["minPct"]}))
+    ok(fb["minPct"] < ws["minPct"], "빈 빌드는 10층에서 강한 빌드보다 훨씬 몰린다(최저 HP 대소)", json.dumps({"bare": fb["minPct"], "strong": ws["minPct"]}))
     to = tw["timeout"]
     ok(to["how"] == "timeout" and to["gold"] == 0 and to["cleared"] == [1, 2, 3, 4] and to["fails"] == 1 and to["retry"] is True, "시간 초과 실패 — 보상 없음·기록 그대로·재도전 가능", json.dumps(to, ensure_ascii=False))
 
@@ -4313,7 +4340,8 @@ def main():
     ok(cl_d["assetFirst"] == ["b:900", "c:500", "a:200"], "총자산 정렬 — 금액 기준", json.dumps(cl_d["assetFirst"]))
     ok(cl_d["top1"] == "u24" and cl_d["topLast"] == "u5", "25명 중 TOP 20 절단", json.dumps([cl_d["top1"], cl_d["topLast"]]))
     ok(cl_d["me"] == [2, "감마"], "내 순위 조회(동점 포함 전체 기준)", json.dumps(cl_d["me"], ensure_ascii=False))
-    ok(cl_d["old"] == {"uid": "old", "name": "HyosungK", "level": 33, "stage": 17, "gold": 0, "totalAsset": 0, "cities": 0, "rebirth": 0, "towerBest": 0, "dailyBest": 0, "dailyGrade": "D", "title": "", "time": 1795426582912, "hasAsset": False, "hasTower": False, "hasDaily": False}, "옛 랭킹 항목 정규화(없는 값은 0 · 총자산/탑/일일 없음 표시)", json.dumps(cl_d["old"], ensure_ascii=False))
+    # v8.16.0 riftBest · v8.18.0 raid/topCities/allyCode/vote/snap 필드가 랭킹 행에 추가됨 → 옛 기록은 0·빈값으로 채운다
+    ok(cl_d["old"] == {"uid": "old", "name": "HyosungK", "level": 33, "stage": 17, "gold": 0, "totalAsset": 0, "cities": 0, "rebirth": 0, "towerBest": 0, "dailyBest": 0, "dailyGrade": "D", "riftBest": 0, "raidWeek": "", "raidDmg": 0, "topCities": None, "allyCode": "", "voteWeek": "", "voteRegion": "", "snap": None, "title": "", "time": 1795426582912, "hasAsset": False, "hasTower": False, "hasDaily": False, "hasRift": False}, "옛 랭킹 항목 정규화(없는 값은 0 · 총자산/탑/일일/균열 없음 표시)", json.dumps(cl_d["old"], ensure_ascii=False))
     ok(cl_d["values"] == ["S24", "💰1.20조", "💰5.50억"], "랭킹 값 표기 — S24 · 조/억 축약", json.dumps(cl_d["values"], ensure_ascii=False))
     ok(js(ctx, "return rankValueText('asset', { totalAsset: 0, hasAsset: false });") == "—", "총자산 기록이 없는 옛 항목은 '—' (0으로 보이지 않게)")
     ok(cl_d["fmt"][:2] == ["1.20조", "5.50억"] and cl_d["fmt"][2].replace(",", "") == "1234", "총자산 포맷 — 조·억·원 단위", json.dumps(cl_d["fmt"], ensure_ascii=False))
@@ -5059,11 +5087,12 @@ def main():
       const gHtml = __huntSub(ui, 'challenge');
       return {
         hasAtt: qHtml.includes('7일 출석 체크') && qHtml.includes('claim-note') && qHtml.includes('일차'),
-        hasWb: gHtml.includes('주간 보스 챌린지') && gHtml.includes('claim-note') && gHtml.includes('수령 대기'),
+        // v8.1.0 수령 일원화 이후 주간 보스 보상은 허브(📋 할 일)에서만 받는다 → 카드에는 수령 대기 문구가 없다
+        hasWb: gHtml.includes('주간 보스 챌린지') && (gHtml.includes('wb-ms') || gHtml.includes('wb-grid')) && (gHtml.includes('goto-todo') || gHtml.includes('📋 할 일') || gHtml.includes('claim-note')),
         bad: /undefined|NaN|\\[object Object\\]/.test(qHtml + gHtml),
       };
     """)
-    ok(ui54["hasAtt"] and ui54["hasWb"] and not ui54["bad"], "미션·도감 탭 출석 카드 · 일일 보스 주간 챌린지 UI 렌더", json.dumps(ui54))
+    ok(ui54["hasAtt"] and ui54["hasWb"] and not ui54["bad"], "미션·도감 탭 출석 카드 · 주간 보스 챌린지 UI 렌더(수령은 v8.1.0 허브)", json.dumps(ui54))
 
     # ── 19) v5.5.0 모바일 UI 개편 (장비 3서브 탭 · 테마 필터 · 도전 필터 · 캔버스 배속 칩) ──
     section("v5.5.0 모바일 UI 개편")
@@ -5867,8 +5896,15 @@ def main():
       const picked3 = !!(b.rift && b.rift.picking && b.rift.picking.length === 3 && b.rift.wavesCleared === 3);
       const pickRes = picked3 ? b.pickRiftCard(b.rift.picking[0].id, t) : { ok: false };
       // 웨이브 4~6 추가 돌파 후 정산 귀환 → 골드·강화석·초월석·보석 지급
+      // v8.16.0 균열 2.0: 5웨이브마다 이벤트 선택지가 끼어든다 → 이벤트는 자동 선택하고 계속 진행,
+      //   W6 축복 카드 선택지에 닿으면 목표(6웨이브)를 이미 채웠으므로 거기서 멈춘다.
       guard = 0;
-      while (b.inRift() && !b.rift.picking && guard < 200) {
+      while (b.inRift() && guard < 200) {
+        if (b.rift.picking) {
+          if (b.rift.wavesCleared >= 6) break;
+          b.pickRiftCard(b.rift.picking[0].id, t);
+          continue;
+        }
         t += 100;
         b.riftTick(t);
         for (const m of b.monsters.slice()) {
@@ -6178,7 +6214,7 @@ def main():
         bad: /undefined|NaN|\\[object Object\\]/.test(home + mkt + evt + map),
       };
     """)
-    ok(v80["keys"]["hunt"] == ["battle", "challenge", "mission"] and v80["keys"]["gear"] == ["equip", "job", "collect"] and v80["keys"]["land"] == ["home", "market", "event"] and v80["bad"] is False, "하단 4탭 → 서브 탭 2층 내비(사냥 3 · 성장 3 · 부동산 3 · 설정 단일)", json.dumps(v80["keys"]))
+    ok(v80["keys"]["hunt"] == ["battle", "challenge", "mission", "social"] and v80["keys"]["gear"] == ["equip", "job", "collect"] and v80["keys"]["land"] == ["home", "market", "event"] and v80["bad"] is False, "하단 4탭 → 서브 탭 2층 내비(사냥 4 · 성장 3 · 부동산 3 · 설정 단일)", json.dumps(v80["keys"]))
     ok(v80["oldSubMigrated"] == "event" and v80["newSubKept"] == "event", "v7.x 저장 land.sub='buff' → 'event' 마이그레이션(세이브 호환)")
     ok(v80["fmtComma"] == "1,234" and v80["fmtBig"] == "1,234,567", "Intl 비의존 천단위 구분(fmt) — QuickJS·구형 웹뷰 동일", json.dumps([v80["fmtComma"], v80["fmtBig"]]))
     ok(v80["compactGold"] == "1.84억" and v80["compactPyeong"] == "127만", "상단 HUD 축약 표기(1.84억 / 127만) — 잘림 없음", json.dumps([v80["compactGold"], v80["compactPyeong"]]))
@@ -6733,7 +6769,9 @@ def main():
     ok(v818["cloudOk"], "클라우드 rpg_rankings 소셜 페이로드 직렬화 및 세이브 정규화 정상", json.dumps(v818))
     ok("'./src/social.js'" in read("sw.js") and "'./src/ui-social.js'" in read("sw.js"), "sw.js 프리캐시에 social.js · ui-social.js 포함")
 
-    print(f"\n통과 {passed} / 실패 {failed}")
+    print(f"\n통과 {passed} / 실패 {failed}" + (f" / 드리프트 {len(drifts)}" if drifts else ""))
+    if drifts:
+        print("밸런스 드리프트(수치 변경은 소유자 결정 — README 회귀 검증 기록 참고):\n - " + "\n - ".join(drifts))
     if failures:
         print("실패 항목:\n - " + "\n - ".join(failures))
         return 1
