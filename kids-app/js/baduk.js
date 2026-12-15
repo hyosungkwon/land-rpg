@@ -117,7 +117,7 @@
     ns.moves.push({ color: color, resign: true });
     return ns;
   }
-  /* 한국식 계가: 집 + 따낸 돌 (+백 덤). 죽은 돌은 빼지 않으므로 종국 전 정리 안내가 필요하다. */
+  /* 한국식 계가: 집 + 따낸 돌 (+백 덤). 죽은 돌 제거는 scoreWithDead가 맡는다. */
   function score(st) {
     var size = st.size, seen = {}, terr = { 1: 0, 2: 0 }, neutral = 0, owner = new Array(size * size).fill(0);
     for (var i = 0; i < size * size; i++) {
@@ -146,6 +146,92 @@
       black: black, white: white, diff: black - white,
       winner: black > white ? BLACK : WHITE
     };
+  }
+  /* ── 죽은 돌 자동 제안 ─────────────────────────────
+     판정: 그룹이 두 눈(자기 돌로만 둘러싼 빈 구역 2개 이상)도, 눈/집으로 쓸
+     자기 구역(3칸 이상)도 없고, 닿은 빈 구역이 전부 상대 집으로 보이는 곳
+     (경계 돌이 상대 쪽이 더 많음)이거나 작은 눈 1개뿐이며 상대 돌에 둘러싸인
+     그룹을 죽은 돌로 제안한다. 세키·패싸움 같은 경계 상황은 오판할 수 있어
+     화면에서 그룹 단위로 눌러 켜고 끌 수 있게 한다. 제안 후에는 죽은 돌을
+     뺀 판으로 다시 판정해 안에 갇힌 돌까지 단계적으로 찾는다. */
+  function proposeDead(board, size) {
+    var dead = {};
+    for (var round = 0; round < 6; round++) {
+      var eff = board.map(function (c, i) { return dead[i] ? EMPTY : c; });
+      /* 빈 구역 나누기 */
+      var regionOf = new Array(size * size).fill(-1), regions = [];
+      for (var i = 0; i < size * size; i++) {
+        if (eff[i] !== EMPTY || regionOf[i] >= 0) continue;
+        var cells = [], border = { 1: 0, 2: 0 }, stack = [i];
+        regionOf[i] = regions.length;
+        while (stack.length) {
+          var c = stack.pop();
+          cells.push(c);
+          neighbors(size, c).forEach(function (n) {
+            if (eff[n] === EMPTY && regionOf[n] < 0) { regionOf[n] = regions.length; stack.push(n); }
+            else if (eff[n] !== EMPTY) border[eff[n]]++;
+          });
+        }
+        regions.push({ cells: cells, border: border,
+          owner: border[1] > border[2] ? BLACK : border[2] > border[1] ? WHITE : 0 });
+      }
+      /* 그룹 나누기 */
+      var seenG = {}, groups = [];
+      for (var j = 0; j < size * size; j++) {
+        if (eff[j] === EMPTY || seenG[j]) continue;
+        var g = groupOf(eff, size, j);
+        g.stones.forEach(function (s) { seenG[s] = true; });
+        var adjRegions = {}, adjOpp = false;
+        g.stones.forEach(function (s) {
+          neighbors(size, s).forEach(function (n) {
+            if (eff[n] === EMPTY) adjRegions[regionOf[n]] = true;
+            else if (eff[n] === opp(g.color)) adjOpp = true;
+          });
+        });
+        g.adjRegions = Object.keys(adjRegions).map(Number);
+        g.adjOpp = adjOpp;
+        groups.push(g);
+      }
+      var found = [];
+      groups.forEach(function (g) {
+        if (!g.adjOpp || !g.adjRegions.length) return;
+        var priv = [], other = [];
+        g.adjRegions.forEach(function (ri) {
+          var r = regions[ri];
+          if (r.border[opp(g.color)] === 0) priv.push(r); else other.push(r);
+        });
+        if (priv.length >= 2) return;                              /* 두 눈 → 삶 */
+        if (priv.some(function (r) { return r.cells.length >= 3; })) return; /* 집/눈 공간 */
+        var enclosed = other.every(function (r) {
+          return r.owner === opp(g.color) && r.cells.length <= size * size * 0.45;
+        });
+        if (enclosed) found.push(g);
+      });
+      /* 세키·수상전 보호: 빈 구역을 공유하는 양쪽 그룹이 함께 제안되면 둘 다 뺀다 */
+      found = found.filter(function (g) {
+        return !found.some(function (h) {
+          return h.color !== g.color && h.adjRegions.some(function (ri) { return g.adjRegions.indexOf(ri) >= 0; });
+        });
+      });
+      var added = 0;
+      found.forEach(function (g) {
+        g.stones.forEach(function (s) { if (!dead[s]) { dead[s] = true; added++; } });
+      });
+      if (!added) break;
+    }
+    return Object.keys(dead).map(Number);
+  }
+  /* 죽은 돌을 빼고 계가: 죽은 돌 자리는 상대 집이 되고, 죽은 돌 수는 상대 잡은 돌에 더한다. */
+  function scoreWithDead(st, deadList) {
+    var ns = clone(st), deadBlack = 0, deadWhite = 0;
+    (deadList || []).forEach(function (i) {
+      if (ns.board[i] === BLACK) { deadBlack++; ns.captures[WHITE]++; }
+      else if (ns.board[i] === WHITE) { deadWhite++; ns.captures[BLACK]++; }
+      ns.board[i] = EMPTY;
+    });
+    var r = score(ns);
+    r.deadBlack = deadBlack; r.deadWhite = deadWhite;
+    return r;
   }
   function legalMoves(st, color) {
     var out = [];
@@ -202,6 +288,9 @@
     s += Math.min(near, 6) * 0.55;
     if (stones > 6 && near === 0) s -= 2.5;
     if (isOwnEye(st.board, size, i, color) && r.captured.length === 0) s -= 25; /* 내 눈 메우기 금지 */
+    /* 종반: 상대 돌과 닿지 않은 내 집/공배 메우기는 가치 없음 → 패스로 이어지게 */
+    var touchesOpp = neighbors(size, i).some(function (n) { return st.board[n] === opp(color); });
+    if (!touchesOpp && r.captured.length === 0 && st.moveNo / (size * size) > 0.45) s -= 6;
     return s;
   }
   /* 상대의 다음 한 수 이득(따내기/단수) 근사 — 상위 급수용 1수 읽기 */
@@ -272,7 +361,8 @@
   var Engine = {
     EMPTY: EMPTY, BLACK: BLACK, WHITE: WHITE, opp: opp, idx: idx,
     groupOf: groupOf, createGame: createGame, play: play, pass: pass, resign: resign,
-    score: score, legalMoves: legalMoves, evaluateMove: evaluateMove,
+    score: score, scoreWithDead: scoreWithDead, proposeDead: proposeDead,
+    legalMoves: legalMoves, evaluateMove: evaluateMove,
     chooseMove: chooseMove, handicapPoints: handicapPoints, coordName: coordName, LEVELS: LEVELS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
@@ -313,7 +403,7 @@
     { id: 'score', em: '🧮', title: '끝내기·계가', desc: '집을 세어서 승부를 정해요', tasks: [
       { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[1, 1]], say: '흑 집을 찾아 눌러 봐요. 흑돌로 둘러싸인 빈 곳이에요!', praise: '흑 집 1칸을 찾았어요!' },
       { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[4, 1]], say: '이번엔 백 집을 눌러 봐요. 백돌로 둘러싸인 빈 곳이에요.', praise: '백 집도 1칸! 집이 많은 쪽이 이겨요 🧮' },
-      { size: 5, board: ['.....', '.....', '..B..', '.....', '.....'], say: '둘 다 둘 곳이 없으면 번갈아 패스해요. 아래 패스 버튼을 눌러 봐요!', passTask: true, praise: '패스! 둘 다 패스하면 집을 세어요(계가)' }
+      { size: 5, board: ['.....', '.....', '..B..', '.....', '.....'], say: '둘 다 둘 곳이 없으면 번갈아 패스해요. 아래 패스 버튼을 눌러 봐요!', passTask: true, praise: '패스! 둘 다 패스하면 죽은 돌을 고른 뒤 집을 세어요(계가)' }
     ] }
   ];
 
@@ -335,6 +425,7 @@
     size: 9, myColor: BLACK, handicap: 0,
     duoSize: 9, duoHandicap: 0, duoChars: [0, 1],
     game: null, undoStack: [], busy: false, over: false, result: null,
+    deadPhase: false, deadSet: {}, finalDead: {},
     hint: null, preview: null, confirmAction: '', showTerritory: false,
     lesson: null, task: 0, wrong: 0, lessonState: null, lessonDone: false, tapFound: {}
   };
@@ -558,28 +649,45 @@
     stopAi();
     S.game = createGame(size, { handicap: handicap });
     S.undoStack = []; S.over = false; S.result = null; S.hint = null; S.preview = null;
+    S.deadPhase = false; S.deadSet = {}; S.finalDead = {};
     S.confirmAction = ''; S.showTerritory = false; S.view = 'play';
     S.msg = handicap >= 2 ? '접바둑 ' + handicap + '점! 백부터 둬요.' : '흑부터 둬요. 집을 많이 만들어 봐요!';
     render();
     maybeAi();
   }
+  function deadGuideText() {
+    return '집 안에 갇힌 돌은 죽은 돌이에요. ✕ 표시된 돌이 맞는지 보고, 틀리면 그 돌을 눌러서 바꿔요.';
+  }
+  function deadPreviewText() {
+    var dead = Object.keys(S.deadSet).filter(function (k) { return S.deadSet[k]; }).map(Number);
+    var r = scoreWithDead(S.game, dead);
+    return '죽은 돌 ' + dead.length + '개 · 지금 세면 ⚫ 흑 ' + r.black + '집 · ⚪ 백 ' + r.white + '집';
+  }
   function playHtml() {
     var g = S.game, nm = names();
-    var turnTxt = S.over ? '대국이 끝났어요' : (isAiTurn() ? '🤖 상대가 생각 중…' : nm[g.turn] + ' 차례!');
+    var turnTxt = S.deadPhase ? '✕ 죽은 돌 고르기'
+      : S.over ? '대국이 끝났어요' : (isAiTurn() ? '🤖 상대가 생각 중…' : nm[g.turn] + ' 차례!');
     var hintBtn = (S.mode === 'duo' || LEVELS[S.level].hint) && !S.over;
-    var moves = g.moves.map(function (m, i) {
+    var moveList = g.moves.map(function (m, i) {
       return (i + 1) + '.' + (m.color === BLACK ? '⚫' : '⚪') + (m.pass ? '패스' : m.resign ? '기권' : coordName(g.size, m.x, m.y));
-    }).join('  ');
-    return '<div class="bd-play">' +
+    });
+    var moves = (moveList.length > 12 ? '… ' : '') + moveList.slice(-12).join('  ');
+    return '<div class="bd-play' + (S.deadPhase ? ' bd-dead' : '') + '">' +
       '<div class="bd-status">' +
-      '<span class="bd-player' + (!S.over && g.turn === BLACK ? ' turn' : '') + '"><i class="bd-stone-b sm"></i>' + esc(nm[1]) + '<b>잡음 ' + g.captures[1] + '</b></span>' +
+      '<span class="bd-player' + (!S.over && g.turn === BLACK ? ' turn' : '') + '"><i class="bd-stone-b sm"></i><span class="bd-pname">' + esc(nm[1]) + '</span><b>잡음 ' + g.captures[1] + '</b></span>' +
       '<span class="bd-turn">' + esc(turnTxt) + '</span>' +
-      '<span class="bd-player' + (!S.over && g.turn === WHITE ? ' turn' : '') + '"><i class="bd-stone-w sm"></i>' + esc(nm[2]) + '<b>잡음 ' + g.captures[2] + '</b></span></div>' +
-      '<div class="bd-msg" id="bd-msg">' + esc(S.msg || '') + '</div>' +
+      '<span class="bd-player' + (!S.over && g.turn === WHITE ? ' turn' : '') + '"><i class="bd-stone-w sm"></i><span class="bd-pname">' + esc(nm[2]) + '</span><b>잡음 ' + g.captures[2] + '</b></span></div>' +
+      (S.deadPhase
+        ? '<div class="bd-say bd-dead-guide"><span>' + esc(deadGuideText()) + '<br><b>' + esc(deadPreviewText()) + '</b></span>' +
+          '<button class="bd-say-btn" onclick="Baduk.speakDead()" aria-label="설명 듣기">🔊</button></div>'
+        : '<div class="bd-msg" id="bd-msg">' + esc(S.msg || '') + '</div>') +
       '<div class="bd-board-wrap"><canvas id="bd-canvas" class="bd-canvas" onclick="Baduk.tap(event)"></canvas>' +
       (S.result ? resultHtml() : '') + '</div>' +
       '<div class="bd-controls">' +
-      (S.over
+      (S.deadPhase
+        ? '<button class="gbtn gpk" onclick="Baduk.confirmDead()">🧮 이대로 집 세기</button>' +
+          '<button class="gbtn gb" onclick="Baduk.resumeGame()">↩ 다시 두기</button>'
+        : S.over
         ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button><button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
         : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled') + '>↩ 무르기</button>' +
           (hintBtn ? '<button class="gbtn gyd" onclick="Baduk.showHint()" ' + (S.busy ? 'disabled' : '') + '>💡 힌트</button>' : '') +
@@ -597,8 +705,10 @@
       sub = nm[r.resigned] + '이(가) 기권했어요. 다음 판엔 더 잘할 수 있어요!';
     } else {
       title = nm[r.winner] + ' 승리! 🎉';
-      sub = '⚫ 흑 집 ' + r.blackTerritory + ' + 잡은 돌 ' + r.blackCaptures + ' = ' + r.black + '집<br>' +
-        '⚪ 백 집 ' + r.whiteTerritory + ' + 잡은 돌 ' + r.whiteCaptures + ' + 덤 ' + r.komi + ' = ' + r.white + '집<br>' +
+      sub = '⚫ 흑 집 ' + r.blackTerritory + ' + 잡은 돌 ' + r.blackCaptures +
+        (r.deadWhite ? ' (죽은 백 ' + r.deadWhite + '개 포함)' : '') + ' = ' + r.black + '집<br>' +
+        '⚪ 백 집 ' + r.whiteTerritory + ' + 잡은 돌 ' + r.whiteCaptures +
+        (r.deadBlack ? ' (죽은 흑 ' + r.deadBlack + '개 포함)' : '') + ' + 덤 ' + r.komi + ' = ' + r.white + '집<br>' +
         Math.abs(r.diff).toFixed(1).replace('.0', '') + '집 차이로 이겼어요!';
     }
     return '<div class="bd-result"><div class="bd-result-card"><div class="bd-result-t">' + esc(title) + '</div>' +
@@ -631,8 +741,18 @@
     return danger ? '⚠️ 내 돌 ' + danger + '개가 위험해요(단수)! 살리거나 잡아 봐요.' : '';
   }
   function playTap(x, y) {
-    if (S.over || S.busy || isAiTurn()) return;
     var g = S.game;
+    if (S.deadPhase) {
+      var di = idx(g.size, x, y);
+      if (g.board[di] === EMPTY) return;
+      var grp = groupOf(g.board, g.size, di);
+      var turnOn = !S.deadSet[di];
+      grp.stones.forEach(function (s) { S.deadSet[s] = turnOn; });
+      stoneSound(false); U.beep('ok');
+      refreshPlay();
+      return;
+    }
+    if (S.over || S.busy || isAiTurn()) return;
     if (g.board[idx(g.size, x, y)] !== EMPTY) { S.msg = '거긴 이미 돌이 있어요.'; refreshPlay(); return; }
     /* 13·19줄은 오터치 방지: 한 번 누르면 미리보기, 같은 곳을 또 누르면 착수 */
     if (g.size >= 13 && !(S.preview && S.preview[0] === x && S.preview[1] === y)) {
@@ -670,9 +790,9 @@
     if (!r.state) return;
     S.undoStack.push(S.game);
     S.game = r.state; S.hint = null; S.preview = null;
-    S.msg = names()[color] + ' 패스! ' + (S.game.over ? '둘 다 패스해서 집을 세어요.' : '상대 차례예요.');
+    S.msg = names()[color] + ' 패스! ' + (S.game.over ? '둘 다 패스했어요. 죽은 돌을 골라요.' : '상대 차례예요.');
     stoneSound(false);
-    if (S.game.over) finishGame();
+    if (S.game.over) enterDeadPhase();
     else { refreshPlay(); maybeAi(); }
   }
   function doResign() {
@@ -682,7 +802,7 @@
     finishGame();
   }
   function undo() {
-    if (S.busy || !S.undoStack.length) return;
+    if (S.busy || S.deadPhase || !S.undoStack.length) return;
     stopAi();
     S.game = S.undoStack.pop();
     if (S.mode === 'ai' && S.game.turn !== S.myColor && S.undoStack.length) S.game = S.undoStack.pop();
@@ -702,16 +822,44 @@
   }
   function countScore() {
     if (S.over) return;
-    var r = score(S.game);
+    var r = scoreWithDead(S.game, proposeDead(S.game.board, S.game.size));
     S.showTerritory = !S.showTerritory;
     S.msg = '🧮 지금 세면 ⚫ 흑 ' + r.black + '집 · ⚪ 백 ' + r.white + '집 (덤 ' + r.komi + ' 포함)' +
-      (S.showTerritory ? ' · 색 점이 집이에요. 죽은 돌이 있으면 먼저 잡고 패스하세요!' : '');
+      (S.showTerritory ? ' · 색 점이 집이에요. 둘 다 패스하면 죽은 돌을 골라서 세어요!' : '');
     refreshPlay();
   }
-  function finishGame() {
+  /* 양쪽 패스 → 바로 계가하지 않고 죽은 돌 고르기 단계로 */
+  function enterDeadPhase() {
+    S.over = true; S.deadPhase = true; stopAi();
+    S.deadSet = {};
+    proposeDead(S.game.board, S.game.size).forEach(function (i) { S.deadSet[i] = true; });
+    S.showTerritory = false; S.hint = null; S.preview = null;
+    refreshPlay();
+    if (App.speak) App.speak(deadGuideText());
+  }
+  function speakDead() { if (App.speak) App.speak(deadGuideText()); }
+  function confirmDead() {
+    if (!S.deadPhase) return;
+    var dead = Object.keys(S.deadSet).filter(function (k) { return S.deadSet[k]; }).map(Number);
+    S.finalDead = {};
+    dead.forEach(function (i) { S.finalDead[i] = true; });
+    S.deadPhase = false;
+    finishGame(scoreWithDead(S.game, dead));
+  }
+  function resumeGame() {
+    if (!S.deadPhase) return;
+    S.deadPhase = false; S.deadSet = {}; S.over = false; S.result = null;
+    /* 두 번의 패스 전으로 되돌려 다시 둔다 */
+    if (S.undoStack.length >= 2) { S.undoStack.pop(); S.game = S.undoStack.pop(); }
+    else { S.game = clone(S.game); S.game.over = false; S.game.passes = 0; }
+    S.msg = '다시 둬요! ' + names()[S.game.turn] + ' 차례예요.';
+    refreshPlay();
+    maybeAi();
+  }
+  function finishGame(result) {
     S.over = true; stopAi();
     var g = S.game;
-    S.result = score(g);
+    S.result = result || score(g);
     S.result.resigned = g.resigned;
     if (g.resigned) S.result.winner = opp(g.resigned);
     S.showTerritory = !g.resigned;
@@ -784,11 +932,11 @@
         ctx.fillText(String(size - c), pad * 0.45, pad + c * cell);
       }
     }
-    /* 집 표시 */
+    /* 집 표시 (종국 확정 후에는 죽은 돌을 뺀 계가 기준) */
     if (S.view === 'play' && S.showTerritory && S.game) {
-      var sc = score(S.game);
+      var sc = S.result && S.result.owner ? S.result : score(S.game);
       for (var t = 0; t < size * size; t++) {
-        if (!sc.owner[t]) continue;
+        if (!sc.owner[t] || st.board[t] !== EMPTY) continue;
         var tx = pad + (t % size) * cell, ty = pad + ((t / size) | 0) * cell;
         ctx.fillStyle = sc.owner[t] === BLACK ? 'rgba(20,20,30,.75)' : 'rgba(255,255,255,.9)';
         ctx.fillRect(tx - cell * 0.16, ty - cell * 0.16, cell * 0.32, cell * 0.32);
@@ -811,7 +959,18 @@
       var x = pad + (j % size) * cell, y = pad + ((j / size) | 0) * cell;
       var scale = 1;
       if (j === animCell && now - animStart < 200) scale = 0.6 + 0.4 * ((now - animStart) / 200);
+      var isDead = S.view === 'play' && ((S.deadPhase && S.deadSet[j]) || S.finalDead[j]);
+      if (isDead) ctx.globalAlpha = 0.45;
       stone(ctx, x, y, cell * 0.48 * scale, st.board[j]);
+      if (isDead) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#e91e63'; ctx.lineWidth = Math.max(2, cell * 0.09); ctx.lineCap = 'round';
+        var m = cell * 0.26;
+        ctx.beginPath();
+        ctx.moveTo(x - m, y - m); ctx.lineTo(x + m, y + m);
+        ctx.moveTo(x + m, y - m); ctx.lineTo(x - m, y + m);
+        ctx.stroke();
+      }
       if (j === st.lastMove) {
         ctx.strokeStyle = st.board[j] === BLACK ? '#ffd93d' : '#e91e63';
         ctx.lineWidth = 2;
@@ -887,9 +1046,14 @@
     startAi: startAi, startDuo: startDuo, rematch: rematch,
     tap: tap, undo: undo, showHint: showHint,
     doPass: function () { doPass(false); }, doResign: doResign, countScore: countScore,
+    confirmDead: confirmDead, resumeGame: resumeGame, speakDead: speakDead,
     _qa: function () {
       return {
         view: S.view, mode: S.mode, level: LEVELS[S.level].kyu, over: S.over, busy: S.busy,
+        deadPhase: S.deadPhase,
+        deadCount: Object.keys(S.deadSet).filter(function (k) { return S.deadSet[k]; }).length,
+        result: S.result ? { winner: S.result.winner, black: S.result.black, white: S.result.white,
+          deadBlack: S.result.deadBlack || 0, deadWhite: S.result.deadWhite || 0 } : null,
         moveNo: S.game ? S.game.moveNo : 0, turn: S.game ? S.game.turn : 0,
         captures: S.game ? { black: S.game.captures[1], white: S.game.captures[2] } : null,
         lesson: S.lesson, task: S.task, learnDone: learnDoneCount(),
