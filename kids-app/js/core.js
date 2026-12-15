@@ -30,7 +30,9 @@
     /* 🤝 둘이 같이하기(duo.js, 4단계) — 완주한 판 수 */
     duoMem: 0, duoAdd: 0, duoDraw: 0,
     /* 💾 이어하기(7단계) — 오래 걸리는 게임의 진행 중 판 상태. 예전 세이브에는 없으므로 기본값으로 채운다 */
-    resume: {}
+    resume: {},
+    /* 🎓 학년별 수학·과목 단계(8단계) — math.js/learn.js/life.js 가 채운다 */
+    mathStudy: {}, mathCardLevel: 'easy', engLevel: 'easy', wordLevel: 'easy', dictLevel: 'easy', lifeLevel: 'easy'
   };
 
   function loadSave() {
@@ -528,6 +530,7 @@
   App.openMaze = function () {};
   App.openFishing = function () {};
   App.openMath = function () {};
+  App.openMathStudy = function () {};
   App.openEnglish = function () {};
   App.openClock = function () {};
   App.openWord = function () {};

@@ -26,6 +26,7 @@
     { id: 'piano', cat: 'create', em: '🎹', title: '동요 1곡 따라치기', need: 1, open: 'openPiano' },
     /* 학습 */
     { id: 'math', cat: 'study', em: '🔢', title: '수학 3문제 풀기', need: 3, open: 'openMath' },
+    { id: 'math15', cat: 'study', em: '📅', title: '오늘의 15분 수학 마치기', need: 1, open: 'openMathStudy' },
     { id: 'clock', cat: 'study', em: '🕐', title: '시계 3문제 맞히기', need: 3, open: 'openClock' },
     { id: 'word', cat: 'study', em: '📝', title: '단어 5문제 맞히기', need: 5, open: 'openWord' },
     { id: 'dict', cat: 'study', em: '🔊', title: '받아쓰기 3문제 맞히기', need: 3, open: 'openDict' },

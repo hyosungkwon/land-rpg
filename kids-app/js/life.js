@@ -20,8 +20,40 @@
     } catch (e) { return String(t); }
   }
 
+  /* 단계: 쉬움 OX 위주 / 보통 전체 / 어려움 4지선다만 */
+  function level() {
+    var v = App.SD.lifeLevel;
+    return ['easy', 'normal', 'hard'].indexOf(v) >= 0 ? v : 'easy';
+  }
+  function buildLevels() {
+    var el = $('life-levels');
+    if (!el) return;
+    var labels = { easy: ['😊 쉬움', 'OX 위주'], normal: ['🤔 보통', 'OX+4지선다'], hard: ['🔥 어려움', '4지선다만'] };
+    el.innerHTML = '';
+    ['easy', 'normal', 'hard'].forEach(function (lv) {
+      var b = document.createElement('button');
+      b.className = 'lv-btn' + (lv === level() ? ' active' : '');
+      b.innerHTML = labels[lv][0] + '<small>' + labels[lv][1] + '</small>';
+      b.onclick = function () {
+        App.SD.lifeLevel = lv;
+        App.writeSave();
+        U.beep('ok');
+        buildLevels();
+        begin();
+      };
+      el.appendChild(b);
+    });
+  }
+
   function begin() {
-    list = U.shuffle(POOL).slice(0, Math.min(TOTAL, POOL.length));
+    var lv = level();
+    var ox = POOL.filter(function (q) { return q.a.length === 2; });
+    var four = POOL.filter(function (q) { return q.a.length > 2; });
+    var pool = lv === 'hard' ? four
+      : lv === 'easy' ? U.shuffle(ox).concat(U.shuffle(four))
+      : POOL;
+    list = (lv === 'easy' ? pool : U.shuffle(pool)).slice(0, Math.min(TOTAL, pool.length));
+    if (lv === 'easy') list = U.shuffle(list);
     idx = 0; sc = 0; combo = 0; correct = 0; answered = false;
     setText('life-sc', '0');
     setText('life-combo', '0');
@@ -110,7 +142,7 @@
     if (!ok) setText('life-fb', '💡 ' + q.q);
   }
 
-  App.openLife = function () { App.show('lifequiz'); begin(); };
+  App.openLife = function () { App.show('lifequiz'); buildLevels(); begin(); };
 
   window.Life = {
     next: next,

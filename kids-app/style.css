@@ -1623,3 +1623,105 @@ body.resting{overflow:hidden;}
   font-family:'Jua',sans-serif;padding:6px;}
 .autosave-note{font-size:.72rem;color:rgba(255,255,255,.55);text-align:center;margin-top:2px;}
 .bd-resume{border:3px solid #66bb6a !important;}
+
+/* ══ 🎓 학년별 수학 · 오늘의 15분 (8단계) ══ */
+.gc-math15{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;
+  text-align:left;gap:12px;padding:15px 16px;background:linear-gradient(135deg,#ff8a65,#d84315);}
+.gc-math15 .gc-icon{font-size:1.9rem;}
+.gc-mathgrade{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;
+  text-align:left;gap:12px;padding:15px 16px;background:linear-gradient(135deg,#26a69a,#00695c);}
+.gc-mathgrade .gc-icon{font-size:1.9rem;}
+#mathstudy{background:linear-gradient(160deg,#10243e,#14532d 55%,#166534);align-items:center;}
+.ms-body{display:flex;flex-direction:column;align-items:stretch;padding:12px 14px 22px;width:100%;max-width:440px;margin:0 auto;flex:1;}
+.ms-sec-title{color:#fff;font-size:1rem;margin:14px 2px 8px;}
+.ms-sec-title small{color:rgba(255,255,255,.65);font-size:.72rem;}
+.ms-grades{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;}
+.ms-grade{display:flex;flex-direction:column;align-items:center;gap:2px;border:2px solid rgba(255,255,255,.25);
+  background:rgba(255,255,255,.1);border-radius:15px;padding:9px 2px;color:#fff;cursor:pointer;
+  font-family:'Jua',sans-serif;font-size:1.15rem;}
+.ms-grade span{font-size:.68rem;}
+.ms-grade.active{background:#fff;color:#14532d;border-color:#fff;}
+.ms-course{display:flex;align-items:center;gap:12px;text-align:left;width:100%;margin-top:14px;border:none;cursor:pointer;
+  border-radius:20px;padding:16px;color:#fff;font-family:'Jua',sans-serif;
+  background:linear-gradient(135deg,#ff8a65,#d84315);box-shadow:0 6px 0 rgba(0,0,0,.25);}
+.ms-course:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.25);}
+.ms-course-em{font-size:2.2rem;}
+.ms-course-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+.ms-course-title{font-size:1.18rem;}
+.ms-course-sub{font-size:.74rem;color:rgba(255,255,255,.9);line-height:1.4;word-break:keep-all;}
+.ms-course-go{flex-shrink:0;background:#fff;color:#d84315;border-radius:999px;padding:8px 13px;font-size:.9rem;}
+.ms-resume{margin-top:14px;background:rgba(255,217,61,.16);border:2px dashed #FFD93D;border-radius:18px;
+  padding:13px 14px;color:#fff;text-align:center;font-size:.92rem;line-height:1.55;}
+.ms-resume-btns{display:flex;gap:8px;justify-content:center;margin-top:9px;flex-wrap:wrap;}
+.ms-units{display:flex;flex-direction:column;gap:8px;}
+.ms-unit{display:flex;align-items:center;gap:11px;text-align:left;width:100%;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.1);border-radius:17px;padding:11px 13px;color:#fff;cursor:pointer;font-family:'Jua',sans-serif;}
+.ms-unit:active{background:rgba(255,255,255,.2);}
+.ms-unit-em{font-size:1.7rem;flex-shrink:0;}
+.ms-unit-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+.ms-unit-name{font-size:.98rem;word-break:keep-all;}
+.ms-unit-sub{font-size:.7rem;color:rgba(255,255,255,.72);}
+.ms-unit-stars{font-size:.78rem;flex-shrink:0;letter-spacing:1px;}
+.ms-bar{display:block;width:100%;max-width:260px;background:rgba(255,255,255,.18);border-radius:8px;height:7px;overflow:hidden;margin-top:3px;}
+.ms-bar i{display:block;height:100%;background:linear-gradient(90deg,#FFD93D,#FF9800);border-radius:8px;transition:width .3s;}
+.ms-bar.big{max-width:none;height:11px;margin:4px 0 10px;}
+.ms-prog-row{display:flex;justify-content:space-between;color:#fff;font-size:.88rem;margin-top:2px;}
+.ms-remain{color:rgba(255,255,255,.8);font-size:.78rem;text-align:center;margin-bottom:8px;}
+.ms-unit-head{display:flex;align-items:center;gap:13px;color:#fff;margin:6px 0 14px;}
+.ms-unit-head-em{font-size:2.6rem;}
+.ms-unit-head-name{font-size:1.3rem;word-break:keep-all;}
+.ms-unit-head-sub{font-size:.8rem;color:rgba(255,255,255,.75);margin-top:2px;}
+.ms-big-btn{display:flex;align-items:center;gap:13px;text-align:left;width:100%;border:none;cursor:pointer;
+  border-radius:20px;padding:17px 16px;color:#fff;font-family:'Jua',sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.25);margin-top:10px;}
+.ms-big-btn:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(0,0,0,.25);}
+.ms-big-btn.concept{background:linear-gradient(135deg,#42a5f5,#1565c0);}
+.ms-big-btn.quiz{background:linear-gradient(135deg,#66bb6a,#2e7d32);}
+.ms-big-em{font-size:2.1rem;}
+.ms-big-main{display:flex;flex-direction:column;gap:3px;}
+.ms-big-main b{font-size:1.18rem;}
+.ms-big-main small{font-size:.76rem;color:rgba(255,255,255,.9);line-height:1.4;word-break:keep-all;}
+.ms-diffs{display:flex;gap:8px;}
+.ms-diff{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;border:2px solid rgba(255,255,255,.3);
+  background:rgba(255,255,255,.1);border-radius:15px;padding:10px 4px;color:#fff;cursor:pointer;
+  font-family:'Jua',sans-serif;font-size:.95rem;}
+.ms-diff small{font-size:.66rem;color:rgba(255,255,255,.7);}
+.ms-diff.active{background:#fff;color:#14532d;border-color:#fff;}
+.ms-diff.active small{color:#2e7d32;}
+.ms-back-list{margin-top:16px;align-self:center;}
+.ms-card{background:rgba(255,255,255,.96);border-radius:24px;padding:24px 20px;text-align:center;
+  box-shadow:0 12px 30px rgba(0,0,0,.3);margin-top:4px;}
+.ms-card-em{font-size:3.2rem;line-height:1.15;}
+.ms-card-title{font-size:1.35rem;color:#14532d;margin:8px 0 7px;word-break:keep-all;}
+.ms-card-body{font-size:1.02rem;color:#37474f;line-height:1.65;word-break:keep-all;margin-bottom:14px;}
+.ms-nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px;}
+.ms-nav .gbtn{padding:13px 22px;font-size:1rem;}
+.ms-qcard{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:24px;
+  padding:20px 16px;text-align:center;margin-bottom:12px;}
+.ms-visual{font-size:1.7rem;line-height:1.5;word-break:break-all;margin-bottom:8px;white-space:pre-line;}
+.ms-question{font-size:1.28rem;color:#fff;line-height:1.5;word-break:keep-all;margin-bottom:12px;}
+.ms-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;}
+.ms-choice{font-family:'Jua',sans-serif;border:none;border-radius:16px;padding:16px 8px;font-size:1.12rem;cursor:pointer;
+  background:rgba(255,255,255,.94);color:#14532d;box-shadow:0 4px 0 rgba(0,0,0,.2);word-break:keep-all;}
+.ms-choice:active{transform:scale(.95);}
+.ms-choice.correct{background:linear-gradient(135deg,#4CAF50,#81c784);color:#fff;animation:cpop .4s;}
+.ms-choice.wrong{background:linear-gradient(135deg,#f44336,#ef9a9a);color:#fff;animation:cshk .4s;}
+.ms-choice:disabled{opacity:.92;}
+.ms-feedback{margin-top:13px;border-radius:16px;padding:13px 15px;font-size:.95rem;line-height:1.6;word-break:keep-all;text-align:center;}
+.ms-feedback.ok{background:rgba(102,187,106,.25);color:#dcedc8;border:1px solid rgba(165,214,167,.6);}
+.ms-feedback.ng{background:rgba(255,183,77,.2);color:#ffe0b2;border:1px solid rgba(255,204,128,.55);}
+.ms-next{margin-top:12px;align-self:center;padding:13px 30px;font-size:1.05rem;}
+.ms-result{text-align:center;color:#fff;margin-top:26px;}
+.ms-result-em{font-size:4rem;}
+.ms-result-title{font-size:1.5rem;margin:8px 0 4px;word-break:keep-all;}
+.ms-result-stars{font-size:1.7rem;letter-spacing:4px;margin:6px 0;}
+.ms-result-sub{font-size:.98rem;color:rgba(255,255,255,.88);line-height:1.7;word-break:keep-all;}
+.ms-result-btns{display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap;}
+.ms-result-btns .gbtn{padding:13px 22px;font-size:1rem;}
+/* 다른 과목 단계 선택 공통 */
+.lv-row{display:flex;gap:7px;justify-content:center;margin:0 0 8px;width:100%;max-width:360px;flex-wrap:wrap;}
+.lv-btn{flex:1;min-width:86px;display:flex;flex-direction:column;align-items:center;gap:0;border:2px solid rgba(255,255,255,.3);
+  background:rgba(255,255,255,.1);border-radius:14px;padding:7px 4px;color:#fff;cursor:pointer;
+  font-family:'Jua',sans-serif;font-size:.88rem;line-height:1.25;}
+.lv-btn small{font-size:.62rem;color:rgba(255,255,255,.7);}
+.lv-btn.active{background:#fff;color:#1b5e20;border-color:#fff;}
+.lv-btn.active small{color:#4CAF50;}

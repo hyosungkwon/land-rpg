@@ -13,10 +13,42 @@
   // 🎯 오늘의 미션 진행(mission.js 가 없으면 그냥 넘어간다)
   function mis(ev, n) { if (window.Mission) window.Mission.add(ev, n || 1); }
 
+  /* ── 단계(난이도) 공통: 쉬움/보통/어려움 선택 줄 ── */
+  var LEVELS = ['easy', 'normal', 'hard'];
+  function levelOf(key) {
+    var v = App.SD[key];
+    return LEVELS.indexOf(v) >= 0 ? v : 'easy';
+  }
+  function buildLevels(elId, key, subs, onPick) {
+    var el = $id(elId);
+    if (!el) return;
+    var cur = levelOf(key);
+    var labels = { easy: '😊 쉬움', normal: '🤔 보통', hard: '🔥 어려움' };
+    el.innerHTML = '';
+    LEVELS.forEach(function (lv) {
+      var b = document.createElement('button');
+      b.className = 'lv-btn' + (lv === cur ? ' active' : '');
+      b.innerHTML = labels[lv] + '<small>' + (subs[lv] || '') + '</small>';
+      b.onclick = function () {
+        App.SD[key] = lv;
+        App.writeSave();
+        Util.beep('ok');
+        buildLevels(elId, key, subs, onPick);
+        onPick(lv);
+      };
+      el.appendChild(b);
+    });
+  }
+
   /* ══════════════════ 🔢 수학 카드 ══════════════════ */
 
   var MATH_CATS = KD.MATH_CATS;
-  var mKeys = Object.keys(MATH_CATS), mCat = 0, mIdx = 0, mCards = [], mFlip = false;
+  var MATH_LEVEL_CATS = {
+    easy: ['덧셈➕', '숫자읽기🔢'],
+    normal: ['덧셈➕', '뺄셈➖', '숫자읽기🔢'],
+    hard: Object.keys(MATH_CATS)
+  };
+  var mKeys = MATH_LEVEL_CATS.easy, mCat = 0, mIdx = 0, mCards = [], mFlip = false;
 
   function buildMTabs() {
     var el = $id('math-tabs');
@@ -54,6 +86,10 @@
 
   function mathInit() {
     mCat = 0; mIdx = 0; mFlip = false;
+    mKeys = MATH_LEVEL_CATS[levelOf('mathCardLevel')];
+    buildLevels('math-levels', 'mathCardLevel',
+      { easy: '덧셈·숫자읽기', normal: '뺄셈까지', hard: '곱셈까지' },
+      function () { mathInit(); });
     buildMTabs();
     loadMCat();
   }
@@ -79,7 +115,12 @@
   /* ══════════════════ 🔤 영어 카드 ══════════════════ */
 
   var ENG_CATS = KD.ENG_CATS;
-  var eKeys = Object.keys(ENG_CATS), eCat = 0, eIdx = 0, eCards = [], eFlip = false;
+  var ENG_LEVEL_CATS = {
+    easy: ['알파벳🔤', '색깔🎨'],
+    normal: ['동물🐾', '숫자🔢'],
+    hard: Object.keys(ENG_CATS)
+  };
+  var eKeys = ENG_LEVEL_CATS.easy, eCat = 0, eIdx = 0, eCards = [], eFlip = false;
 
   function buildETabs() {
     var el = $id('eng-tabs');
@@ -119,7 +160,14 @@
     $id('eng-card').classList.remove('flipped');
   }
 
-  function engInit() { eCat = 0; eIdx = 0; eFlip = false; buildETabs(); loadECat(); }
+  function engInit() {
+    eCat = 0; eIdx = 0; eFlip = false;
+    eKeys = ENG_LEVEL_CATS[levelOf('engLevel')];
+    buildLevels('eng-levels', 'engLevel',
+      { easy: '알파벳·색깔', normal: '동물·숫자', hard: '전부 섞어 보기' },
+      function () { engInit(); });
+    buildETabs(); loadECat();
+  }
   function engFlip() {
     eFlip = !eFlip;
     $id('eng-card').classList.toggle('flipped', eFlip);
@@ -155,26 +203,28 @@
   /* ══════════════════ 🕐 시계 읽기 ══════════════════ */
 
   var ckQ = 0, ckSc = 0, ckEl = 0, ckTid = null, ckTotal = 10, ckAnswered = false;
-  var ckDiff = (App.SD.clockDiff === 'hard') ? 'hard' : 'easy';
+  var ckDiff = (['easy', 'normal', 'hard'].indexOf(App.SD.clockDiff) >= 0) ? App.SD.clockDiff : 'easy';
 
   function ckClear() { clearInterval(ckTid); ckTid = null; }
 
-  // 😊 쉬움: 정시·30분 / 🔥 도전: 5분·10분 단위
+  // 😊 쉬움: 정시·30분 / 🤔 보통: 15분 단위 / 🔥 도전: 5분·10분 단위
   function clockSetDiff(d) {
-    ckDiff = (d === 'hard') ? 'hard' : 'easy';
+    ckDiff = (['easy', 'normal', 'hard'].indexOf(d) >= 0) ? d : 'easy';
     App.SD.clockDiff = ckDiff;
     App.writeSave();
     clockInit();
     Util.beep('ok');
-    speak(ckDiff === 'hard' ? '도전! 오 분 십 분 단위예요.' : '쉬움! 정각하고 삼십 분이에요.', 'ko-KR', { rate: 0.95 });
+    speak(ckDiff === 'hard' ? '도전! 오 분 십 분 단위예요.' : ckDiff === 'normal' ? '보통! 십오 분 단위예요.' : '쉬움! 정각하고 삼십 분이에요.', 'ko-KR', { rate: 0.95 });
   }
 
   function clockDiffUI() {
-    var e = $id('ck-diff-easy'), h = $id('ck-diff-hard');
+    var e = $id('ck-diff-easy'), n = $id('ck-diff-normal'), h = $id('ck-diff-hard');
     if (e) e.classList.toggle('active', ckDiff === 'easy');
+    if (n) n.classList.toggle('active', ckDiff === 'normal');
     if (h) h.classList.toggle('active', ckDiff === 'hard');
     var tip = $id('ck-diff-tip');
-    if (tip) tip.textContent = ckDiff === 'hard' ? '5분·10분 단위까지 읽어 봐요' : '정각과 30분을 먼저 익혀요';
+    if (tip) tip.textContent = ckDiff === 'hard' ? '5분·10분 단위까지 읽어 봐요'
+      : ckDiff === 'normal' ? '15분, 30분, 45분을 읽어 봐요' : '정각과 30분을 먼저 익혀요';
   }
 
   function clockInit() {
@@ -190,6 +240,7 @@
   // 난이도별 분 선택지
   function ckMinuteOpts() {
     if (ckDiff === 'hard') return [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+    if (ckDiff === 'normal') return [0, 15, 30, 45];
     return [0, 30];
   }
   function ckLabel(h, m) { return m === 0 ? h + '시 정각' : h + '시 ' + m + '분'; }
@@ -215,8 +266,8 @@
       var wh = Util.randInt(12) + 1;
       var wm = mOpts[Util.randInt(mOpts.length)];
       // 도전 난이도에서는 정답과 5분 차이 나는 보기를 하나 넣어 헷갈리게 한다.
-      if (guard % 3 === 0 && ckDiff === 'hard') {
-        wm = (m + (Util.randInt(2) ? 5 : 55)) % 60;
+      if (guard % 3 === 0 && ckDiff !== 'easy') {
+        wm = (m + (Util.randInt(2) ? (ckDiff === 'hard' ? 5 : 15) : (ckDiff === 'hard' ? 55 : 45))) % 60;
         wh = h;
       }
       var t = ckLabel(wh, wm);
@@ -245,8 +296,8 @@
       var r1 = major ? 76 : 84;
       out += '<line x1="' + (cx + Math.cos(a) * r1).toFixed(1) + '" y1="' + (cy + Math.sin(a) * r1).toFixed(1) + '" x2="' + (cx + Math.cos(a) * 89).toFixed(1) + '" y2="' + (cy + Math.sin(a) * 89).toFixed(1) + '" stroke="' + (major ? '#78909c' : '#cfd8dc') + '" stroke-width="' + (major ? 2.4 : 1) + '" stroke-linecap="round"/>';
     }
-    // 도전 난이도에서는 5·10·…·55 분 숫자를 작게 보여 준다
-    if (ckDiff === 'hard') {
+    // 보통·도전 난이도에서는 5·10·…·55 분 숫자를 작게 보여 준다
+    if (ckDiff !== 'easy') {
       for (var q = 5; q <= 55; q += 5) {
         var aq = (q / 60) * Math.PI * 2 - Math.PI / 2;
         out += '<text x="' + (cx + Math.cos(aq) * 66).toFixed(1) + '" y="' + (cy + Math.sin(aq) * 66).toFixed(1) + '" text-anchor="middle" dominant-baseline="central" font-size="8.5" font-family="Jua,sans-serif" fill="#b0bec5">' + q + '</text>';
@@ -371,12 +422,21 @@
     setText('wq-tot', String(tot));
     var pr = $id('wq-prog');
     if (pr) pr.style.width = ((wqIdx + 1) / tot * 100) + '%';
+    var wqLv = levelOf('wordLevel');
     setText('wq-emoji', c.em);
-    setText('wq-hint', c.hint);
-    setText('wq-blank', c.word[0] + ' _ '.repeat(c.word.length - 1).trim());
-    setText('wq-jamo', jamoLine(c.word));
+    // 쉬움: 힌트+첫 글자+초성 / 보통: 첫 글자+초성 / 어려움: 그림만
+    setText('wq-hint', wqLv === 'easy' ? c.hint : wqLv === 'normal' ? '초성을 보고 맞혀 봐요!' : '그림만 보고 맞혀 봐요!');
+    setText('wq-blank', wqLv === 'hard'
+      ? '_ '.repeat(c.word.length).trim()
+      : c.word[0] + ' _ '.repeat(c.word.length - 1).trim());
+    setText('wq-jamo', wqLv === 'hard' ? '' : jamoLine(c.word));
     var allWords = WQ_CATS[wqKeys[wqCat]].map(function (x) { return x.word; });
-    var wrongs = Util.shuffle(allWords.filter(function (w) { return w !== c.word; })).slice(0, 3);
+    var pool = allWords.filter(function (w) { return w !== c.word; });
+    if (wqLv === 'hard') { /* 어려움: 글자 수가 같은 헷갈리는 보기 우선 */
+      var sameLen = pool.filter(function (w) { return w.length === c.word.length; });
+      if (sameLen.length >= 3) pool = sameLen;
+    }
+    var wrongs = Util.shuffle(pool).slice(0, 3);
     var choices = Util.shuffle([c.word].concat(wrongs));
     var el = $id('wq-choices');
     el.innerHTML = '';
@@ -476,15 +536,22 @@
     var pr = $id('dict-prog');
     if (pr) pr.style.width = ((dIdx + 1) / tot * 100) + '%';
     var all = DICT_CATS[dKeys[dCat]];
-    setText('dict-jamo', jamoLine(c.word));
-    var wrongs = Util.shuffle(all.filter(function (w) { return w.word !== c.word; })).slice(0, 3);
+    var dLv = levelOf('dictLevel');
+    setText('dict-jamo', dLv === 'hard' ? '' : jamoLine(c.word));
+    var dPool = all.filter(function (w) { return w.word !== c.word; });
+    if (dLv === 'hard') { /* 어려움: 첫 글자나 길이가 같은 헷갈리는 보기 우선 */
+      var similar = dPool.filter(function (w) { return w.word[0] === c.word[0] || w.word.length === c.word.length; });
+      if (similar.length >= 3) dPool = similar;
+    }
+    var wrongs = Util.shuffle(dPool).slice(0, 3);
     var choices = Util.shuffle([c].concat(wrongs));
     var el = $id('dict-choices');
     el.innerHTML = '';
     choices.forEach(function (ch) {
       var b = document.createElement('button');
       b.className = 'dict-choice';
-      b.innerHTML = '<span style="font-size:1.4rem;">' + ch.em + '</span><br>' + ch.word;
+      // 쉬움만 그림 힌트를 함께 보여 준다
+      b.innerHTML = (dLv === 'easy' ? '<span style="font-size:1.4rem;">' + ch.em + '</span><br>' : '') + ch.word;
       b.onclick = function () { dictAnswer(ch.word, c.word, b); };
       el.appendChild(b);
     });
@@ -502,7 +569,7 @@
     Util.beep('ok');
     setTimeout(function () {
       if (!dAnswered) setText('dict-hint', '💡 힌트: ' + c.hint);
-    }, 900);
+    }, levelOf('dictLevel') === 'hard' ? 2600 : 900);
   }
 
   function dictAnswer(chosen, correct, btn) {
@@ -669,8 +736,20 @@
   App.openMath = function () { App.show('math'); mathInit(); };
   App.openEnglish = function () { App.show('english'); engInit(); };
   App.openClock = function () { App.show('clock-quiz'); clockInit(); };
-  App.openWord = function () { App.show('wordquiz'); wqCat = 0; wqIdx = 0; wqSc = 0; wqCombo = 0; buildWqTabs(); loadWqCat(); };
-  App.openDict = function () { App.show('dictation'); dCat = 0; dIdx = 0; dSc = 0; dCombo = 0; buildDictTabs(); loadDictCat(); };
+  App.openWord = function () {
+    App.show('wordquiz'); wqCat = 0; wqIdx = 0; wqSc = 0; wqCombo = 0;
+    buildLevels('wq-levels', 'wordLevel',
+      { easy: '힌트+초성', normal: '초성만', hard: '그림만 보고' },
+      function () { wqIdx = 0; wqSc = 0; wqCombo = 0; loadWqCat(); });
+    buildWqTabs(); loadWqCat();
+  };
+  App.openDict = function () {
+    App.show('dictation'); dCat = 0; dIdx = 0; dSc = 0; dCombo = 0;
+    buildLevels('dict-levels', 'dictLevel',
+      { easy: '그림+소리', normal: '소리만', hard: '헷갈리는 보기' },
+      function () { dIdx = 0; dSc = 0; dCombo = 0; loadDictCat(); });
+    buildDictTabs(); loadDictCat();
+  };
   App.openAddq = function () { App.show('addquiz'); addqDiffSel(); };
 
   window.Learn = {

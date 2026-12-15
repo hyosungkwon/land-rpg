@@ -1,12 +1,13 @@
 /* kids-app/sw.js — 🌟 유아의 놀이터 전용 서비스워커 (범위: /kids-app/)
    상위 land-rpg 서비스워커가 이 폴더의 HTML을 자기 캐시(index.html)에 덮어쓰지 않도록
    더 좁은 범위의 워커로 직접 처리한다. 네트워크 우선 + 캐시는 오프라인 대비.
+   v12 (2026-12-16): 8단계 — 🎓 학년별 수학·오늘의 15분 코스(math.js) + 과목별 단계
    v11 (2026-12-16): 7단계 — 💾 이어하기(바둑·과일·2048·순서·패턴·퍼즐·기억력·틀린그림·미로 자동 저장)
    v10 (2026-12-16): 6단계 — 🍉 과일 합치기·🔢 숫자 합치기 2048·🌈 순서 기억하기·🔷 패턴 완성하기(merge.js)
    v9 (2026-12-15): 바둑 종국 죽은 돌 고르기 단계 + 상단 정보줄/기보 잘림 수정
    v8 (2026-12-15): 5단계 — ⚫⚪ 바둑 놀이(baduk.js: 배우기 7단계·급수별 AI 대전·함께하기)
    v7 (2026-11-26): 4단계 — 🤝 둘이 같이하기(duo.js) */
-const CACHE = 'kids-app-v11';
+const CACHE = 'kids-app-v12';
 const CORE = [
   './',
   './index.html',
@@ -28,7 +29,8 @@ const CORE = [
   './js/parent.js',
   './js/duo.js',
   './js/baduk.js',
-  './js/merge.js'
+  './js/merge.js',
+  './js/math.js'
 ];
 
 self.addEventListener('install', (event) => {
