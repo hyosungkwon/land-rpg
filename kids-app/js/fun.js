@@ -20,6 +20,23 @@
 
   var memTheme = 0, memDiff = 1, memPairs = 8, memCards = [], memOpen = [], memMatched = 0,
     memTries = 0, memTid = null, memEl = 0, memLocked = false;
+  var memMatchedIdx = [], memPlaying = false;
+
+  /* ── 💾 이어하기 ── */
+  function memProgress() { return memMatched > 0 || memTries >= 3; }
+  function persistMemory() {
+    if (!memPlaying || !memProgress()) return;
+    App.Resume.save('memory', {
+      theme: memTheme, diff: memDiff, cards: memCards, matchedIdx: memMatchedIdx,
+      matched: memMatched, tries: memTries, el: memEl
+    });
+  }
+  function savedMemory() {
+    var d = App.Resume.get('memory');
+    if (!d || !Array.isArray(d.cards) || !d.cards.length) return null;
+    if (!(d.matched > 0 || d.tries >= 3)) return null;
+    return d;
+  }
 
   function memClear() { clearInterval(memTid); memTid = null; }
 
@@ -44,24 +61,56 @@
     buildThemes();
   }
 
-  function memBegin(d) {
+  function memBegin(d, force) {
+    if (!force && memPlaying && memProgress()) {
+      App.Resume.confirmNew({
+        emoji: '🃏', summary: '지금 판(맞춘 쌍 ' + memMatched + '개)은 사라지고 새로 시작해요.',
+        onConfirm: function () { memBegin(d, true); }
+      });
+      return;
+    }
     memDiff = d;
     $id('mem-diff-sel').style.display = 'none';
     $id('mem-game').style.display = 'flex';
     memBeginCur();
   }
+  function memRestart() {
+    if (memPlaying && memProgress()) {
+      App.Resume.confirmNew({
+        emoji: '🃏', summary: '지금 판(맞춘 쌍 ' + memMatched + '개)은 사라지고 처음부터 해요.',
+        onConfirm: function () { memBeginCur(); }
+      });
+    } else memBeginCur();
+  }
 
   function memBeginCur() {
+    App.Resume.clear('memory');
     var d = MEM_DIFFS[memDiff];
     var cells = d.cols * d.rows;
     memPairs = Math.floor(cells / 2);
-    memClear();
-    memOpen = []; memMatched = 0; memTries = 0; memEl = 0; memLocked = false;
-    setText('mem-tries', '0'); setText('mem-matched', '0'); setText('mem-tm', '0');
-    memTid = setInterval(function () { memEl++; setText('mem-tm', String(memEl)); }, 1000);
-
+    memOpen = []; memMatched = 0; memMatchedIdx = []; memTries = 0; memEl = 0; memLocked = false;
     var pool = Util.shuffle(MEM_THEMES[memTheme].list).slice(0, memPairs);
     memCards = Util.shuffle(pool.concat(pool));
+    memBuildGrid();
+  }
+  function memRestore(d) {
+    memTheme = d.theme || 0; memDiff = d.diff || 0;
+    var dd = MEM_DIFFS[memDiff];
+    memPairs = Math.floor(dd.cols * dd.rows / 2);
+    memCards = d.cards.slice();
+    memMatchedIdx = (d.matchedIdx || []).slice();
+    memMatched = d.matched || 0; memTries = d.tries || 0; memEl = d.el || 0;
+    memOpen = []; memLocked = false;
+    $id('mem-diff-sel').style.display = 'none';
+    $id('mem-game').style.display = 'flex';
+    memBuildGrid();
+  }
+  function memBuildGrid() {
+    var d = MEM_DIFFS[memDiff];
+    memClear();
+    memPlaying = true;
+    setText('mem-tries', String(memTries)); setText('mem-matched', String(memMatched)); setText('mem-tm', String(memEl));
+    memTid = setInterval(function () { memEl++; setText('mem-tm', String(memEl)); }, 1000);
 
     var vw = Math.min(window.innerWidth, 440);
     var gap = 7;
@@ -80,6 +129,7 @@
       c.style.height = cardSz + 'px';
       c.innerHTML = '<div class="mem-inner"><div class="mem-face mem-back">?</div>' +
         '<div class="mem-face mem-front" style="font-size:' + Math.round(cardSz * 0.52) + 'px">' + em + '</div></div>';
+      if (memMatchedIdx.indexOf(i) >= 0) c.classList.add('matched', 'flipped');
       c.onclick = function () { memFlip(c, i); };
       grid.appendChild(c);
     });
@@ -102,11 +152,14 @@
         var cb = document.querySelector('.mem-card[data-i="' + b + '"]');
         if (ca) ca.classList.add('matched');
         if (cb) cb.classList.add('matched');
+        memMatchedIdx.push(a, b);
         memOpen = [];
         Util.beep('combo');
+        persistMemory();
         if (memMatched === memPairs) memWin();
       } else {
         memLocked = true;
+        persistMemory();
         var wa = document.querySelector('.mem-card[data-i="' + a + '"]');
         var wb = document.querySelector('.mem-card[data-i="' + b + '"]');
         setTimeout(function () {
@@ -121,6 +174,8 @@
 
   function memWin() {
     memClear();
+    memPlaying = false;
+    App.Resume.clear('memory');
     App.SD.memDone = (App.SD.memDone || 0) + 1;
     App.writeSave();
     App.checkAch();
@@ -393,6 +448,31 @@
 
   var dfStage = 0, dfDiffs = [], dfFound = 0, dfTotal = 3, dfHints = 0,
     dfTid = null, dfEl = 0, dfScene = null, dfW = 0, dfH = 0, dfDone = false;
+  var dfPlaying = false;
+
+  /* ── 💾 이어하기 ── */
+  function persistDiff() {
+    if (!dfPlaying || dfDone || dfFound === 0) return;
+    App.Resume.save('diff', {
+      stage: dfStage, diffs: dfDiffs, found: dfFound, hints: dfHints, el: dfEl
+    });
+  }
+  function savedDiff() {
+    var d = App.Resume.get('diff');
+    if (!d || !Array.isArray(d.diffs) || !(d.found > 0) || d.found >= 3) return null;
+    return d;
+  }
+  function dfMark(d) {
+    var layer = $id('df-dots-layer');
+    var mark = document.createElement('div');
+    mark.className = 'diff-dot';
+    mark.style.width = '30px'; mark.style.height = '30px';
+    mark.style.left = 'calc(' + (d.x * 100) + '% - 15px)';
+    mark.style.top = 'calc(' + (d.y * 100) + '% - 15px)';
+    mark.style.borderColor = '#FFD93D';
+    mark.style.background = 'rgba(255,217,61,.25)';
+    layer.appendChild(mark);
+  }
 
   function dfClear() { clearInterval(dfTid); dfTid = null; }
 
@@ -404,21 +484,30 @@
       var b = document.createElement('button');
       b.className = 'diff-stage-btn' + (i === dfStage ? ' active' : '');
       b.textContent = st.name;
-      b.onclick = function () { dfStage = i; newScene(); };
+      b.onclick = function () {
+        if (dfPlaying && dfFound > 0 && i !== dfStage) {
+          App.Resume.confirmNew({
+            emoji: '🔍', summary: '지금 그림에서 찾은 ' + dfFound + '개가 사라지고 새 그림으로 가요.',
+            onConfirm: function () { dfStage = i; newScene(); }
+          });
+        } else { dfStage = i; newScene(); }
+      };
       row.appendChild(b);
     });
   }
 
-  function newScene() {
+  function newScene(restore) {
+    if (!restore) App.Resume.clear('diff');
     buildStageRow();
     dfClear();
     dfDone = false;
+    dfPlaying = true;
     dfScene = DIFF_STAGES[dfStage];
     dfTotal = 3;
-    dfHints = 0;
-    dfEl = 0;
-    setText('df-tm', '0');
-    setText('df-hints', '0');
+    dfHints = restore ? (restore.hints || 0) : 0;
+    dfEl = restore ? (restore.el || 0) : 0;
+    setText('df-tm', String(dfEl));
+    setText('df-hints', String(dfHints));
     dfTid = setInterval(function () { dfEl++; setText('df-tm', String(dfEl)); }, 1000);
 
     var vw = Math.min(window.innerWidth, 440);
@@ -428,24 +517,32 @@
     lc.width = dfW; lc.height = dfH;
     rc.width = dfW; rc.height = dfH;
 
-    var idx = [];
-    for (var i = 0; i < dfScene.items.length; i++) idx.push(i);
-    idx = Util.shuffle(idx).slice(0, dfTotal);
-    dfDiffs = idx.map(function (k) {
-      var kind = Math.random();
-      return {
-        idx: k,
-        type: kind < 0.45 ? 'hide' : kind < 0.8 ? 'size' : 'shift',
-        x: dfScene.items[k].x,
-        y: dfScene.items[k].y,
-        found: false
-      };
-    });
+    if (restore) {
+      dfDiffs = restore.diffs.map(function (d) {
+        return { idx: d.idx, type: d.type, x: d.x, y: d.y, found: !!d.found };
+      });
+    } else {
+      var idx = [];
+      for (var i = 0; i < dfScene.items.length; i++) idx.push(i);
+      idx = Util.shuffle(idx).slice(0, dfTotal);
+      dfDiffs = idx.map(function (k) {
+        var kind = Math.random();
+        return {
+          idx: k,
+          type: kind < 0.45 ? 'hide' : kind < 0.8 ? 'size' : 'shift',
+          x: dfScene.items[k].x,
+          y: dfScene.items[k].y,
+          found: false
+        };
+      });
+    }
 
-    dfFound = 0;
-    setText('df-found', '0');
+    dfFound = restore ? (restore.found || 0) : 0;
+    setText('df-found', String(dfFound));
     setText('df-total', String(dfTotal));
-    setText('df-guide', '👆 오른쪽 그림에서 다른 곳을 탭!');
+    setText('df-guide', restore
+      ? '💾 이어서 해요! ' + (dfTotal - dfFound) + '개 남았어요!'
+      : '👆 오른쪽 그림에서 다른 곳을 탭!');
     var dots = $id('df-found-dots');
     dots.innerHTML = '';
     for (var j = 0; j < dfTotal; j++) {
@@ -455,6 +552,13 @@
       dots.appendChild(d);
     }
     $id('df-dots-layer').innerHTML = '';
+    if (restore) {
+      for (var m = 0; m < dfFound; m++) {
+        var dotEl = $id('df-dot-' + m);
+        if (dotEl) dotEl.classList.add('found');
+      }
+      dfDiffs.forEach(function (d) { if (d.found) dfMark(d); });
+    }
 
     drawScene(lc, 'left');
     drawScene(rc, 'right');
@@ -515,15 +619,8 @@
       var dot = $id('df-dot-' + (dfFound - 1));
       if (dot) dot.classList.add('found');
       Util.beep('ok');
-      var layer = $id('df-dots-layer');
-      var mark = document.createElement('div');
-      mark.className = 'diff-dot';
-      mark.style.width = '30px'; mark.style.height = '30px';
-      mark.style.left = 'calc(' + (hit.d.x * 100) + '% - 15px)';
-      mark.style.top = 'calc(' + (hit.d.y * 100) + '% - 15px)';
-      mark.style.borderColor = '#FFD93D';
-      mark.style.background = 'rgba(255,217,61,.25)';
-      layer.appendChild(mark);
+      dfMark(hit.d);
+      persistDiff();
       if (dfFound >= dfTotal) diffWin();
       else setText('df-guide', '👍 찾았어요! ' + (dfTotal - dfFound) + '개 남았어요!');
     } else {
@@ -541,6 +638,8 @@
 
   function diffWin() {
     dfDone = true;
+    dfPlaying = false;
+    App.Resume.clear('diff');
     dfClear();
     setText('df-guide', '🎉 모두 찾았어요! ' + dfEl + '초!');
     App.SD.diffDone = (App.SD.diffDone || 0) + 1;
@@ -561,6 +660,7 @@
     var h = rest[Math.floor(Math.random() * rest.length)];
     dfHints++;
     setText('df-hints', String(dfHints));
+    persistDiff();
     var layer = $id('df-dots-layer');
     var ring = document.createElement('div');
     ring.className = 'diff-ring';
@@ -577,6 +677,23 @@
   var mzLevel = 0, mzSize = 9, mzGrid = [], mzCv = null, mzCtx = null, mzCell = 0,
     mzPlayer = { x: 1.5, y: 1.5 }, mzGoal = { x: 1, y: 1 }, mzTid = null, mzEl = 0,
     mzDone = false, mzTarget = null, mzRaf = null, mzTrail = [], mzLastCell = '';
+  var mzPlaying = false;
+
+  /* ── 💾 이어하기 ── */
+  function persistMaze() {
+    if (!mzPlaying || mzDone || mzTrail.length <= 3) return;
+    App.Resume.save('maze', {
+      level: mzLevel, size: mzSize,
+      grid: mzGrid.map(function (row) { return row.join(''); }),
+      player: { x: Math.round(mzPlayer.x * 100) / 100, y: Math.round(mzPlayer.y * 100) / 100 },
+      trail: mzTrail, el: mzEl
+    });
+  }
+  function savedMaze() {
+    var d = App.Resume.get('maze');
+    if (!d || !Array.isArray(d.grid) || !d.player || !(d.trail && d.trail.length > 3)) return null;
+    return d;
+  }
 
   function mzClear() {
     clearInterval(mzTid); mzTid = null;
@@ -587,23 +704,43 @@
     $id('maze-start-screen').style.display = 'flex';
     $id('maze-game').style.display = 'none';
     mzClear();
+    /* 난이도 변경으로 나간 경우에도 저장된 미로는 그대로 둔다 */
+    mzPlaying = false;
   }
 
-  function mazeBegin(level) {
+  function mazeBegin(level, force) {
+    var d = savedMaze();
+    if (!force && d) {
+      App.Resume.confirmNew({
+        emoji: '🌀', summary: '저장된 미로(' + d.size + '×' + d.size + ')가 사라지고 새 미로로 시작해요.',
+        onConfirm: function () { App.Resume.clear('maze'); mazeBegin(level, true); }
+      });
+      return;
+    }
     mzLevel = level;
     mzSize = MZ_SIZES[level];
     $id('maze-start-screen').style.display = 'none';
     $id('maze-game').style.display = 'flex';
     newMaze();
   }
+  function mzRestart() {
+    if (mzPlaying && mzTrail.length > 3) {
+      App.Resume.confirmNew({
+        emoji: '🌀', summary: '지금 가던 미로는 사라지고 새 미로로 시작해요.',
+        onConfirm: function () { newMaze(); }
+      });
+    } else newMaze();
+  }
 
-  function newMaze() {
+  function newMaze(restore) {
+    if (!restore) App.Resume.clear('maze');
     mzClear();
     mzDone = false;
-    mzTrail = [];
+    mzPlaying = true;
+    mzTrail = restore ? (restore.trail || []).slice() : [];
     mzLastCell = '';
     mzTarget = null;
-    setText('maze-msg', '');
+    setText('maze-msg', restore ? '💾 이어서 가요!' : '');
     setText('maze-size-badge', mzSize + '×' + mzSize);
     var best = App.SD['mazeBest_' + mzSize];
     setText('maze-best', best ? best + '초' : '-');
@@ -615,13 +752,18 @@
     mzCv.width = mzCell * mzSize;
     mzCv.height = mzCell * mzSize;
 
-    generateMaze();
-    mzPlayer = { x: 1.5, y: 1.5 };
+    if (restore) {
+      mzGrid = restore.grid.map(function (row) { return row.split('').map(Number); });
+      mzPlayer = { x: restore.player.x, y: restore.player.y };
+    } else {
+      generateMaze();
+      mzPlayer = { x: 1.5, y: 1.5 };
+    }
     mzGoal = { x: mzSize - 1.5, y: mzSize - 1.5 };
     markTrail();
 
-    mzEl = 0;
-    setText('maze-tm', '0');
+    mzEl = restore ? (restore.el || 0) : 0;
+    setText('maze-tm', String(mzEl));
     mzTid = setInterval(function () { mzEl++; setText('maze-tm', String(mzEl)); }, 1000);
     drawMaze();
     bindMazeInput();
@@ -709,6 +851,7 @@
     mzLastCell = key;
     mzTrail.push({ x: Math.floor(mzPlayer.x), y: Math.floor(mzPlayer.y) });
     if (mzTrail.length > 400) mzTrail.shift();
+    persistMaze();
   }
 
   function loopMaze() {
@@ -739,6 +882,8 @@
 
   function mazeWin() {
     mzDone = true;
+    mzPlaying = false;
+    App.Resume.clear('maze');
     mzTarget = null;
     mzClear();
     var key = 'mazeBest_' + mzSize;
@@ -800,7 +945,18 @@
 
   function openMemory() {
     App.show('memory');
+    memPlaying = false;
     memDiffSel();
+    var d = savedMemory();
+    if (d) {
+      App.Resume.ask({
+        emoji: '🃏', title: '이어서 할까요?',
+        summary: '기억력 카드 · ' + MEM_THEMES[d.theme || 0].name + ' · ' + MEM_DIFFS[d.diff || 0].label +
+          ' · ' + (d.matched || 0) + '쌍 맞췄어요',
+        onResume: function () { memRestore(d); },
+        onNew: function () { App.Resume.clear('memory'); memDiffSel(); }
+      });
+    }
   }
   function openBalloon() {
     App.show('balloon');
@@ -808,15 +964,60 @@
   }
   function openDiff() {
     App.show('diff-game');
-    newScene();
+    dfPlaying = false;
+    var d = savedDiff();
+    if (d) {
+      dfStage = d.stage || 0;
+      newScene(d); /* 뒤에 저장된 그림을 보여 주되 선택 전에는 타이머를 멈춘다 */
+      dfClear();
+      dfPlaying = false;
+      App.Resume.ask({
+        emoji: '🔍', title: '이어서 할까요?',
+        summary: '틀린그림찾기 · ' + DIFF_STAGES[dfStage].name + ' · 3개 중 ' + d.found + '개 찾았어요',
+        onResume: function () {
+          dfPlaying = true;
+          dfTid = setInterval(function () { dfEl++; setText('df-tm', String(dfEl)); }, 1000);
+        },
+        onNew: function () { App.Resume.clear('diff'); newScene(); }
+      });
+    } else newScene();
+  }
+  function diffRestart() {
+    if (dfPlaying && dfFound > 0) {
+      App.Resume.confirmNew({
+        emoji: '🔍', summary: '찾은 ' + dfFound + '개가 사라지고 새 그림으로 시작해요.',
+        onConfirm: function () { newScene(); }
+      });
+    } else newScene();
   }
   function openMaze() {
     App.show('maze');
     mzStartScreen();
+    var d = savedMaze();
+    if (d) {
+      mzLevel = d.level || 0;
+      mzSize = d.size || MZ_SIZES[mzLevel];
+      $id('maze-start-screen').style.display = 'none';
+      $id('maze-game').style.display = 'flex';
+      newMaze(d); /* 뒤에 저장된 미로를 보여 주되 선택 전에는 멈춰 둔다 */
+      mzClear();
+      mzPlaying = false;
+      drawMaze();
+      App.Resume.ask({
+        emoji: '🌀', title: '이어서 할까요?',
+        summary: '미로 탈출 · ' + d.size + '×' + d.size + ' · ' + (d.el || 0) + '초 동안 갔어요',
+        onResume: function () {
+          mzPlaying = true;
+          mzTid = setInterval(function () { mzEl++; setText('maze-tm', String(mzEl)); }, 1000);
+          loopMaze();
+        },
+        onNew: function () { App.Resume.clear('maze'); mzStartScreen(); }
+      });
+    }
   }
 
   window.Memory = {
-    begin: memBegin, beginCur: memBeginCur, diffSel: memDiffSel,
+    begin: memBegin, beginCur: memBeginCur, diffSel: memDiffSel, restart: memRestart,
     // 자체 점검용(화면에는 영향 없음)
     _qa: function () { return { pairs: memPairs, matched: memMatched, tries: memTries, cards: memCards.length, theme: memTheme, diff: memDiff }; }
   };
@@ -825,11 +1026,11 @@
     _qa: function () { return { score: balSc, miss: balMiss, combo: balCombo, left: balTimeLeft, live: balBubbles.length }; }
   };
   window.DiffGame = {
-    newScene: newScene, hint: diffHint,
+    newScene: newScene, hint: diffHint, restart: diffRestart,
     _qa: function () { return { scene: dfScene ? dfScene.name : '', diffs: dfDiffs.map(function (d) { return { x: d.x, y: d.y, type: d.type, found: d.found }; }), found: dfFound, total: dfTotal, hints: dfHints, stage: dfStage }; }
   };
   window.Maze = {
-    begin: mazeBegin, newMaze: newMaze, diffSel: mzStartScreen,
+    begin: mazeBegin, newMaze: newMaze, diffSel: mzStartScreen, restart: mzRestart,
     leave: function () { mzClear(); mzTarget = null; },
     _qa: function () { return { size: mzSize, player: { x: mzPlayer.x, y: mzPlayer.y }, goal: { x: mzGoal.x, y: mzGoal.y }, done: mzDone, cell: mzCell, trail: mzTrail.length }; },
     // 자체 점검용: 손가락 위치(칸 좌표)를 지정해 미끄러짐 이동을 확인한다
@@ -847,4 +1048,7 @@
   App.onLeave.push(balloonStop);
   App.onLeave.push(dfClear);
   App.onLeave.push(function () { mzClear(); mzTarget = null; });
+  App.Resume.onFlush(persistMemory);
+  App.Resume.onFlush(persistDiff);
+  App.Resume.onFlush(persistMaze);
 })();

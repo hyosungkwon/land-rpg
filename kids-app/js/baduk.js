@@ -432,6 +432,85 @@
   var aiTimer = null, animStart = 0, animCell = -1, rafId = 0;
 
   function save() { App.writeSave(); }
+
+  /* ── 💾 이어하기: 대국 상태를 자동 저장한다 ──────────
+     판·패 판정·무르기 스택은 수순(moves)을 다시 두어 정확히 복원하므로
+     저장본에는 설정과 수순, 죽은 돌 고르기 상태만 넣는다. */
+  function persistGame() {
+    if (S.view !== 'play' || !S.game || S.result) return;
+    if (!S.deadPhase && (S.over || S.game.over)) return;
+    if (!S.deadPhase && S.game.moveNo === 0) return;
+    App.Resume.save('baduk', {
+      mode: S.mode, level: S.level, size: S.game.size, myColor: S.myColor,
+      handicap: S.game.handicap, duoChars: S.duoChars.slice(),
+      moves: S.game.moves, deadPhase: S.deadPhase,
+      dead: Object.keys(S.deadSet).filter(function (k) { return S.deadSet[k]; }).map(Number),
+      msg: S.msg || ''
+    });
+  }
+  function savedGame() {
+    var d = App.Resume.get('baduk');
+    if (!d || !Array.isArray(d.moves) || (!d.moves.length && !d.deadPhase)) return null;
+    return d;
+  }
+  function savedSummary(d) {
+    var who = d.mode === 'duo' ? '🤝 함께하기' : '🤖 ' + LEVELS[Math.min(d.level || 0, LEVELS.length - 1)].kyu + '급 AI 대전';
+    return who + ' · ' + d.size + '줄' + (d.handicap >= 2 ? ' · 접바둑 ' + d.handicap + '점' : '') +
+      '<br>' + d.moves.length + '수까지 뒀어요' + (d.deadPhase ? ' · ✕ 죽은 돌 고르는 중' : '');
+  }
+  /* 저장된 수순을 다시 두어 판·무르기 스택·패 이력을 복원한다. 실패하면 null */
+  function rebuildGame(d) {
+    var g = createGame(d.size, { handicap: d.handicap || 0 });
+    var undo = [];
+    for (var i = 0; i < d.moves.length; i++) {
+      var m = d.moves[i], r;
+      undo.push(g);
+      if (m.pass) r = pass(g, m.color);
+      else if (m.resign) return null;
+      else r = play(g, m.color, m.x, m.y);
+      if (!r.state) return null;
+      g = r.state;
+    }
+    return { game: g, undoStack: undo };
+  }
+  function resumeSaved() {
+    var d = savedGame();
+    if (!d) { render(); return; }
+    var rebuilt = rebuildGame(d);
+    if (!rebuilt) { App.Resume.clear('baduk'); S.view = 'menu'; render(); return; }
+    stopAi();
+    S.mode = d.mode === 'duo' ? 'duo' : 'ai';
+    S.level = Math.min(d.level || 0, LEVELS.length - 1);
+    S.size = d.size; S.myColor = d.myColor === WHITE ? WHITE : BLACK;
+    S.handicap = d.handicap || 0;
+    S.duoSize = d.size; S.duoHandicap = d.handicap || 0;
+    if (Array.isArray(d.duoChars) && d.duoChars.length === 2) S.duoChars = d.duoChars.slice();
+    S.game = rebuilt.game; S.undoStack = rebuilt.undoStack;
+    S.result = null; S.hint = null; S.preview = null; S.confirmAction = '';
+    S.finalDead = {}; S.showTerritory = false;
+    S.deadPhase = !!d.deadPhase && S.game.over;
+    S.over = S.deadPhase;
+    S.deadSet = {};
+    if (S.deadPhase) (d.dead || []).forEach(function (i) { S.deadSet[i] = true; });
+    S.msg = S.deadPhase ? '' : '이어서 둬요! ' + names()[S.game.turn] + ' 차례예요.';
+    S.view = 'play';
+    render();
+    maybeAi();
+  }
+  function discardSaved() {
+    App.Resume.clear('baduk');
+    S.view = 'menu';
+    render();
+  }
+  function askDiscardSaved() {
+    var d = savedGame();
+    if (!d) return;
+    App.Resume.confirmNew({
+      emoji: '⚫⚪', title: '새로 할까요?',
+      summary: '저장된 대국(' + d.moves.length + '수)이 사라져요.',
+      onConfirm: discardSaved
+    });
+  }
   function stoneSound(capture) {
     if (U.tone) { U.tone(capture ? 520 : 190, 0, 0.07, 'triangle', 0.16); if (capture) U.tone(880, 0.07, 0.12, 'sine', 0.12); }
   }
@@ -446,6 +525,7 @@
   /* ── 진입/메뉴 ─────────────────────────────────── */
   function open() { S.view = 'menu'; App.show('baduk'); render(); }
   function back() {
+    persistGame();
     if (S.view === 'play' || S.view === 'lesson' || S.view.indexOf('setup') === 0 || S.view === 'learn') { S.view = 'menu'; stopAi(); render(); }
     else App.home();
   }
@@ -470,7 +550,13 @@
   }
   function menuHtml() {
     var lv = LEVELS[S.level];
+    var d = savedGame();
     return '<div class="bd-menu">' +
+      (d ? '<button class="bd-pick bd-resume" onclick="Baduk.resumeSaved()"><span class="bd-pick-em">💾</span><span class="bd-pick-main">' +
+        '<span class="bd-pick-t">이어서 하기</span><span class="bd-pick-d">' + savedSummary(d) + '</span></span>' +
+        '<span class="bd-pick-badge">▶ 계속</span></button>' +
+        '<button class="bd-pick" onclick="Baduk.askDiscardSaved()"><span class="bd-pick-em">↻</span><span class="bd-pick-main">' +
+        '<span class="bd-pick-t">새로 하기</span><span class="bd-pick-d">저장된 대국을 지우고 처음부터 골라요</span></span></button>' : '') +
       '<div class="bd-hero"><span class="bd-hero-stones"><i class="bd-stone-b"></i><i class="bd-stone-w"></i></span>' +
       '<div><div class="bd-hero-t">집을 많이 만들면 이겨요!</div><div class="bd-hero-s">배운 단계 ' + learnDoneCount() + '/' + LESSONS.length +
       ' · AI 대결 ' + SD.badukGames + '판 · 이긴 판 ' + SD.badukAiWins + '판</div></div></div>' +
@@ -640,13 +726,40 @@
   }
 
   /* ── 대국 ──────────────────────────────────────── */
-  function startAi() {
+  function startAi(force) {
+    if (!force && savedGame()) {
+      App.Resume.confirmNew({
+        emoji: '⚫⚪', summary: '저장된 대국이 사라지고 새 대결을 시작해요.',
+        onConfirm: function () { startAi(true); }
+      });
+      return;
+    }
     S.mode = 'ai'; SD.badukLevel = S.level; save();
     newGame(S.size, S.handicap);
   }
-  function startDuo() { S.mode = 'duo'; newGame(S.duoSize, S.duoHandicap); }
+  function startDuo(force) {
+    if (!force && savedGame()) {
+      App.Resume.confirmNew({
+        emoji: '⚫⚪', summary: '저장된 대국이 사라지고 새 대국을 시작해요.',
+        onConfirm: function () { startDuo(true); }
+      });
+      return;
+    }
+    S.mode = 'duo'; newGame(S.duoSize, S.duoHandicap);
+  }
+  /* 대국 화면 안 새로 하기: 같은 설정으로 처음부터 */
+  function restartGame() {
+    App.Resume.confirmNew({
+      emoji: '⚫⚪', summary: '지금 대국은 사라지고 같은 설정으로 처음부터 둬요.',
+      onConfirm: function () {
+        App.Resume.clear('baduk');
+        if (S.mode === 'ai') startAi(true); else startDuo(true);
+      }
+    });
+  }
   function newGame(size, handicap) {
     stopAi();
+    App.Resume.clear('baduk'); /* 새 판 시작 → 예전 저장 판은 지운다 */
     S.game = createGame(size, { handicap: handicap });
     S.undoStack = []; S.over = false; S.result = null; S.hint = null; S.preview = null;
     S.deadPhase = false; S.deadSet = {}; S.finalDead = {};
@@ -686,15 +799,18 @@
       '<div class="bd-controls">' +
       (S.deadPhase
         ? '<button class="gbtn gpk" onclick="Baduk.confirmDead()">🧮 이대로 집 세기</button>' +
-          '<button class="gbtn gb" onclick="Baduk.resumeGame()">↩ 다시 두기</button>'
+          '<button class="gbtn gb" onclick="Baduk.resumeGame()">↩ 다시 두기</button>' +
+          '<button class="gbtn go" onclick="Baduk.restartGame()">↻ 새로 하기</button>'
         : S.over
         ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button><button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
         : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled') + '>↩ 무르기</button>' +
           (hintBtn ? '<button class="gbtn gyd" onclick="Baduk.showHint()" ' + (S.busy ? 'disabled' : '') + '>💡 힌트</button>' : '') +
           '<button class="gbtn gg" onclick="Baduk.doPass()" ' + (S.busy ? 'disabled' : '') + '>✋ 패스</button>' +
           '<button class="gbtn go" onclick="Baduk.countScore()">🧮 집 세기</button>' +
-          '<button class="gbtn gr" onclick="Baduk.doResign()">' + (S.confirmAction === 'resign' ? '정말 기권?' : '🏳 기권') + '</button>') +
+          '<button class="gbtn gr" onclick="Baduk.doResign()">' + (S.confirmAction === 'resign' ? '정말 기권?' : '🏳 기권') + '</button>' +
+          '<button class="gbtn go" onclick="Baduk.restartGame()">↻ 새로 하기</button>') +
       '</div>' +
+      (!S.over || S.deadPhase ? '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' : '') +
       '<div class="bd-moves" id="bd-moves">' + (moves || '아직 둔 수가 없어요') + '</div></div>';
   }
   function resultHtml() {
@@ -726,6 +842,7 @@
     stoneSound(r.captured.length > 0);
     if (r.captured.length) S.msg = names()[color] + '이(가) 돌 ' + r.captured.length + '개를 잡았어요! 🎯';
     else S.msg = atariWarning() || '';
+    persistGame();
     return r;
   }
   function atariWarning() {
@@ -749,6 +866,7 @@
       var turnOn = !S.deadSet[di];
       grp.stones.forEach(function (s) { S.deadSet[s] = turnOn; });
       stoneSound(false); U.beep('ok');
+      persistGame();
       refreshPlay();
       return;
     }
@@ -792,6 +910,7 @@
     S.game = r.state; S.hint = null; S.preview = null;
     S.msg = names()[color] + ' 패스! ' + (S.game.over ? '둘 다 패스했어요. 죽은 돌을 골라요.' : '상대 차례예요.');
     stoneSound(false);
+    persistGame();
     if (S.game.over) enterDeadPhase();
     else { refreshPlay(); maybeAi(); }
   }
@@ -808,6 +927,7 @@
     if (S.mode === 'ai' && S.game.turn !== S.myColor && S.undoStack.length) S.game = S.undoStack.pop();
     S.over = false; S.result = null; S.hint = null; S.preview = null;
     S.msg = '무르기! 다시 생각해 봐요.';
+    if (S.game.moveNo === 0) App.Resume.clear('baduk'); else persistGame();
     refreshPlay();
     maybeAi();
   }
@@ -834,6 +954,7 @@
     S.deadSet = {};
     proposeDead(S.game.board, S.game.size).forEach(function (i) { S.deadSet[i] = true; });
     S.showTerritory = false; S.hint = null; S.preview = null;
+    persistGame();
     refreshPlay();
     if (App.speak) App.speak(deadGuideText());
   }
@@ -853,11 +974,13 @@
     if (S.undoStack.length >= 2) { S.undoStack.pop(); S.game = S.undoStack.pop(); }
     else { S.game = clone(S.game); S.game.over = false; S.game.passes = 0; }
     S.msg = '다시 둬요! ' + names()[S.game.turn] + ' 차례예요.';
+    persistGame();
     refreshPlay();
     maybeAi();
   }
   function finishGame(result) {
     S.over = true; stopAi();
+    App.Resume.clear('baduk'); /* 끝난 판은 이어하기라고 묻지 않는다 */
     var g = S.game;
     S.result = result || score(g);
     S.result.resigned = g.resigned;
@@ -1030,6 +1153,7 @@
 
   App.openBaduk = open;
   App.onLeave.push(stopAi);
+  App.Resume.onFlush(persistGame);
   window.Baduk = {
     open: open, back: back,
     goLearn: function () { S.view = 'learn'; render(); },
@@ -1044,6 +1168,7 @@
     pickChar: function (side, i) { S.duoChars[side] = i; render(); },
     startLesson: startLesson, lessonHint: lessonHint, lessonPass: lessonPass, speakSay: speakSay,
     startAi: startAi, startDuo: startDuo, rematch: rematch,
+    resumeSaved: resumeSaved, askDiscardSaved: askDiscardSaved, restartGame: restartGame,
     tap: tap, undo: undo, showHint: showHint,
     doPass: function () { doPass(false); }, doResign: doResign, countScore: countScore,
     confirmDead: confirmDead, resumeGame: resumeGame, speakDead: speakDead,

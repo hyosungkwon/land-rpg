@@ -11,6 +11,21 @@
 
   var curStage = 1, px = 80, sc = 0, el = 0, tid = null, sel = null, bd = [],
     hintUsed = false, big = null, errCnt = 0, n = 2;
+  var pendingRestore = null, playing = false;
+
+  /* ── 💾 이어하기: 맞춘 조각·점수·시간을 자동 저장 ── */
+  function placedCount() { return bd.filter(function (v) { return v !== -1; }).length; }
+  function persistPuzzle() {
+    if (!playing || placedCount() === 0) return;
+    App.Resume.save('puzzle', {
+      stage: curStage, bd: bd, sc: sc, err: errCnt, el: el, hintUsed: hintUsed
+    });
+  }
+  function savedPuzzle() {
+    var d = App.Resume.get('puzzle');
+    if (!d || !Array.isArray(d.bd) || !d.bd.some(function (v) { return v !== -1; })) return null;
+    return d;
+  }
 
   function $id(x) { return document.getElementById(x); }
   function setText(x, v) { var e = $id(x); if (e) e.textContent = v; }
@@ -67,7 +82,21 @@
 
   function cacheKey(k) { return 'pimg_v2_' + k; }
 
-  function selectStage(k) {
+  function selectStage(k, opts) {
+    opts = opts || {};
+    var d = savedPuzzle();
+    if (d && !opts.force) {
+      if (d.stage === k) { pendingRestore = d; }
+      else {
+        App.Resume.confirmNew({
+          emoji: '🧩',
+          summary: '저장된 퍼즐(' + d.stage + '단계, ' + d.bd.filter(function (v) { return v !== -1; }).length + '조각 맞춤)이 사라져요.',
+          onConfirm: function () { App.Resume.clear('puzzle'); selectStage(k, { force: true }); }
+        });
+        return;
+      }
+    }
+    if (!pendingRestore) App.Resume.clear('puzzle');
     curStage = k;
     var stage = P_STAGES[k - 1];
     n = stage.grid;
@@ -178,7 +207,17 @@
     }
     mkBoard();
     mkTray();
-    guide('조각을 먼저 선택해 주세요!');
+    playing = true;
+    if (pendingRestore && pendingRestore.stage === curStage && pendingRestore.bd.length === n * n) {
+      var d = pendingRestore;
+      sc = d.sc || 0; errCnt = d.err || 0; el = d.el || 0; hintUsed = !!d.hintUsed;
+      setText('p-sc', String(sc)); setText('p-err', String(errCnt)); setText('p-tm', String(el));
+      d.bd.forEach(function (pid, idx) { if (pid === idx) placeOn(idx, pid); });
+      guide('💾 이어서 해요! ' + placedCount() + '조각 맞춘 곳부터예요.');
+    } else {
+      guide('조각을 먼저 선택해 주세요!');
+    }
+    pendingRestore = null;
   }
 
   function slice(pid) {
@@ -251,6 +290,7 @@
       Util.beep('ok');
       clrSel(); clrHL();
       guide('🎉 맞았어요!');
+      persistPuzzle();
       chkWin();
     } else {
       flash('pcell-' + idx, 'wf');
@@ -260,6 +300,7 @@
       setText('p-sc', String(sc));
       Util.beep('ng');
       guide(errCnt < 3 ? '❌ 앗, 다시 한 번 볼까요?' : '❌ 괜찮아요, 천천히 해봐요!');
+      persistPuzzle();
     }
   }
 
@@ -276,6 +317,8 @@
   function chkWin() {
     for (var i = 0; i < n * n; i++) if (bd[i] !== i) return;
     clearTimer();
+    playing = false;
+    App.Resume.clear('puzzle');
     var SD = App.SD;
     if (!SD.pCleared) SD.pCleared = {};
     if (!SD.pStars) SD.pStars = {};
@@ -332,6 +375,7 @@
 
   function hint() {
     hintUsed = true;
+    persistPuzzle();
     for (var i = 0; i < n * n; i++) {
       if (bd[i] === -1) {
         var pe = $id('ppiece-' + i);
@@ -387,10 +431,32 @@
     for (var i = 1; i <= 30; i++) if (App.SD.pCleared[i]) cur = Math.min(i + 1, 30);
     curStage = cur;
     clearTimer();
+    playing = false;
     showMap();
+    var d = savedPuzzle();
+    if (d) {
+      var stage = P_STAGES[d.stage - 1];
+      App.Resume.ask({
+        emoji: '🧩', title: '이어서 할까요?',
+        summary: '퍼즐 ' + d.stage + '단계' + (stage ? ' · ' + stage.subject : '') + ' · ' +
+          d.bd.filter(function (v) { return v !== -1; }).length + '/' + d.bd.length + '조각 맞췄어요',
+        onResume: function () { selectStage(d.stage); },
+        onNew: function () { App.Resume.clear('puzzle'); showMap(); }
+      });
+    }
+  }
+  function restart() {
+    if (playing && placedCount() > 0) {
+      App.Resume.confirmNew({
+        emoji: '🧩', summary: '지금 맞춘 조각이 사라지고 이 단계를 처음부터 해요.',
+        onConfirm: function () { App.Resume.clear('puzzle'); selectStage(curStage, { force: true }); }
+      });
+    } else { App.Resume.clear('puzzle'); selectStage(curStage, { force: true }); }
   }
 
-  window.Puzzle = { open: open, showMap: showMap, hint: hint, shuffleTray: shuffleTray };
+  window.Puzzle = { open: open, showMap: showMap, hint: hint, shuffleTray: shuffleTray, restart: restart,
+    _qa: function () { return { stage: curStage, placed: placedCount(), sc: sc, err: errCnt, playing: playing }; } };
   App.openPuzzle = open;
   App.onLeave.push(clearTimer);
+  App.Resume.onFlush(persistPuzzle);
 })();

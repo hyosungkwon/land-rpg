@@ -28,7 +28,9 @@
     timerMin: 0, timerLeftMs: 0, timerSetAt: 0,
     dayDate: '', dayEv: {}, dayMs: 0,
     /* 🤝 둘이 같이하기(duo.js, 4단계) — 완주한 판 수 */
-    duoMem: 0, duoAdd: 0, duoDraw: 0
+    duoMem: 0, duoAdd: 0, duoDraw: 0,
+    /* 💾 이어하기(7단계) — 오래 걸리는 게임의 진행 중 판 상태. 예전 세이브에는 없으므로 기본값으로 채운다 */
+    resume: {}
   };
 
   function loadSave() {
@@ -246,6 +248,7 @@
   }
 
   function stopAll() {
+    resumeFlushAll(); /* 나가기 전에 진행 중 판을 자동 저장 */
     App.onLeave.forEach(function (fn) { try { fn(); } catch (e) {} });
     if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (e) {} }
   }
@@ -391,6 +394,104 @@
 
   function stars(n) { return '⭐'.repeat(n) + '☆'.repeat(3 - n); }
 
+  /* ── 💾 이어하기(자동 저장) ─────────────────────────
+     오래 걸리는 게임이 진행 중 판 상태를 SD.resume[key] 에 넣어 둔다.
+     상태가 바뀔 때마다 각 게임이 save()를 부르고, 화면 이탈·앱 전환
+     (visibilitychange/pagehide) 때는 등록된 flusher가 마지막 상태를 저장한다.
+     판이 끝나면 각 게임이 clear()로 지워 끝난 판을 이어하기라고 묻지 않는다. */
+  var resumeFlushers = [];
+  function resumeBox() {
+    if (!SD.resume || typeof SD.resume !== 'object' || Array.isArray(SD.resume)) SD.resume = {};
+    return SD.resume;
+  }
+  function resumeSave(key, data) {
+    if (!key || !data) return;
+    var box = resumeBox();
+    var copy = {};
+    Object.keys(data).forEach(function (k) { copy[k] = data[k]; });
+    copy.at = Date.now();
+    box[key] = copy;
+    writeSave();
+    var notes = document.querySelectorAll('.js-autosave');
+    for (var i = 0; i < notes.length; i++) notes[i].textContent = '💾 자동 저장됨 · 나가도 이어서 할 수 있어요';
+  }
+  function resumeGet(key) {
+    var v = resumeBox()[key];
+    return (v && typeof v === 'object') ? v : null;
+  }
+  function resumeClear(key) {
+    var box = resumeBox();
+    if (box[key]) { delete box[key]; writeSave(); }
+  }
+  function resumeFlushAll() {
+    resumeFlushers.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') resumeFlushAll();
+    });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', resumeFlushAll);
+  }
+
+  /* 이어하기/새로 하기 선택 팝업. 새로 하기는 실수 방지 확인을 한 번 더 거친다.
+     opts: {emoji, title, summary, onResume, onNew, onHome(없으면 홈으로)} */
+  function resumeAsk(opts) {
+    resumeModal(opts, false);
+  }
+  /* 게임 화면 안 "새로 하기" 확인 팝업. opts: {emoji, title, summary, onConfirm} */
+  function resumeConfirmNew(opts) {
+    resumeModal({
+      emoji: opts.emoji, title: opts.title || '새로 할까요?',
+      summary: opts.summary || '지금 판은 사라지고 처음부터 시작해요.',
+      onResume: null, onNew: opts.onConfirm, confirmOnly: true
+    }, true);
+  }
+  function resumeModal(opts, confirmStep) {
+    var old = document.getElementById('resume-modal');
+    if (old) old.remove();
+    var wrap = document.createElement('div');
+    wrap.id = 'resume-modal';
+    wrap.className = 'resume-modal';
+    var title = confirmStep ? '정말 새로 할까요?' : (opts.title || '이어서 할까요?');
+    var summary = confirmStep
+      ? '저장된 판이 사라지고 처음부터 시작해요.'
+      : (opts.summary || '');
+    wrap.innerHTML =
+      '<div class="resume-card">' +
+      '<div class="resume-em">' + (opts.emoji || '💾') + '</div>' +
+      '<div class="resume-title">' + title + '</div>' +
+      (summary ? '<div class="resume-summary">' + summary + '</div>' : '') +
+      '<div class="resume-btns">' +
+      (confirmStep
+        ? '<button class="resume-btn new" data-act="new">네, 새로 하기</button>' +
+          '<button class="resume-btn keep" data-act="keep">' + (opts.confirmOnly ? '아니요, 계속하기' : '아니요, 이어서 하기') + '</button>'
+        : '<button class="resume-btn go" data-act="resume">▶ 이어서 하기</button>' +
+          '<button class="resume-btn new" data-act="newask">↻ 새로 하기</button>') +
+      '</div>' +
+      (!confirmStep ? '<button class="resume-home" data-act="home">🏠 홈으로 (저장된 판은 그대로 둬요)</button>' : '') +
+      '</div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!btn) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'newask') { resumeModal(opts, true); return; }
+      wrap.remove();
+      if (act === 'resume' && opts.onResume) opts.onResume();
+      else if (act === 'new' && opts.onNew) opts.onNew();
+      else if (act === 'keep' && !opts.confirmOnly && opts.onResume) opts.onResume();
+      else if (act === 'home') { if (opts.onHome) opts.onHome(); else home(); }
+    });
+  }
+  var Resume = {
+    save: resumeSave, get: resumeGet, clear: resumeClear,
+    ask: resumeAsk, confirmNew: resumeConfirmNew,
+    onFlush: function (fn) { resumeFlushers.push(fn); },
+    flushAll: resumeFlushAll
+  };
+
   /* ── 전역 API ──────────────────────────────────── */
 
   var App = {
@@ -410,6 +511,7 @@
     home: home,
     tab: tab,
     stopAll: stopAll,
+    Resume: Resume,
     onLeave: [],
     speak: speak,
     ttsOk: ttsOk,

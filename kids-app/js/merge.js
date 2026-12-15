@@ -270,8 +270,46 @@
   function say(id) { if (App.speak) App.speak(GUIDES[id]); }
 
   /* ── 🍉 과일 합치기 화면 ── */
-  var F = { w: null, cur: 0, next: 0, aimX: 180, cool: 0, raf: 0, last: 0, rewarded: false, praise: '', praiseT: 0 };
-  function openFruit() { App.show('fruit'); renderFruit(); newFruitGame(); }
+  var F = { w: null, cur: 0, next: 0, aimX: 180, cool: 0, raf: 0, last: 0, rewarded: false, praise: '', praiseT: 0, drops: 0, pending: false, saveT: 0 };
+  function openFruit() {
+    App.show('fruit'); renderFruit();
+    var d = App.Resume.get('fruit');
+    if (d && d.drops > 0 && Array.isArray(d.fruits)) {
+      F.pending = true;
+      loadFruit(d); /* 선택 전 미리보기로 판을 보여 주되 물리는 멈춰 둔다 */
+      drawFruit();
+      App.Resume.ask({
+        emoji: '🍉', title: '이어서 할까요?',
+        summary: '과일 합치기 · 점수 ' + d.score + '점 · 과일 ' + d.fruits.length + '개가 쌓여 있어요',
+        onResume: function () { F.pending = false; F.last = 0; stopFruitLoop(); F.raf = requestAnimationFrame(fruitLoop); },
+        onNew: function () { F.pending = false; App.Resume.clear('fruit'); newFruitGame(); }
+      });
+    } else newFruitGame();
+  }
+  function persistFruit() {
+    if (F.pending || !F.w || F.w.over || F.drops === 0) return;
+    App.Resume.save('fruit', {
+      score: F.w.score, merges: F.w.merges, maxTier: F.w.maxTier,
+      cur: F.cur, next: F.next, aimX: Math.round(F.aimX), drops: F.drops, rewarded: F.rewarded,
+      fruits: F.w.fruits.map(function (f) {
+        return { t: f.t, x: Math.round(f.x * 10) / 10, y: Math.round(f.y * 10) / 10,
+          vx: Math.round(f.vx), vy: Math.round(f.vy), age: Math.round(f.age * 10) / 10 };
+      })
+    });
+  }
+  function loadFruit(d) {
+    F.w = fruitWorld();
+    F.w.score = d.score || 0; F.w.merges = d.merges || 0; F.w.maxTier = d.maxTier || 0;
+    (d.fruits || []).forEach(function (fd) {
+      if (fd.t < 0 || fd.t >= FRUITS.length) return;
+      var f = addFruit(F.w, fd.t, fd.x, fd.y);
+      f.vx = fd.vx || 0; f.vy = fd.vy || 0; f.age = fd.age || 0;
+    });
+    F.cur = d.cur || 0; F.next = d.next || 0; F.aimX = d.aimX || 180;
+    F.drops = d.drops || 0; F.rewarded = !!d.rewarded; F.cool = 0.35; F.praise = '';
+    var ov = $('fr-over'); if (ov) ov.style.display = 'none';
+    updateFruitHud();
+  }
   function renderFruit() {
     $('fruit-body').innerHTML =
       guideHtml('fruit', '👆 움직이고 떼면 떨어져요! 같은 과일끼리 합쳐요') +
@@ -279,8 +317,9 @@
         '<span class="mg-chip">⭐ 점수 <b id="fr-score">0</b></span>' +
         '<span class="mg-chip">🏆 최고 <b id="fr-best">' + (SD.fruitBest || 0) + '</b></span>' +
         '<span class="mg-chip">다음 <b id="fr-next"></b></span>' +
-        '<button class="mg-btn" onclick="MergeGames.fruitRestart()">↻ 다시</button>' +
+        '<button class="mg-btn" onclick="MergeGames.fruitRestart()">↻ 새로 하기</button>' +
       '</div>' +
+      '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' +
       '<div class="mg-stage"><canvas id="fr-cv"></canvas>' +
         '<div class="mg-over" id="fr-over" style="display:none"></div></div>' +
       '<div class="mg-evo" aria-label="과일 진화표">' +
@@ -305,8 +344,9 @@
     cv.addEventListener('pointerup', function (e) { e.preventDefault(); aim(e); dropFruit(); });
   }
   function newFruitGame() {
+    App.Resume.clear('fruit');
     F.w = fruitWorld(); F.cur = randDropTier(); F.next = randDropTier();
-    F.aimX = 180; F.cool = 0; F.rewarded = false; F.praise = '';
+    F.aimX = 180; F.cool = 0; F.rewarded = false; F.praise = ''; F.drops = 0; F.saveT = 0;
     var ov = $('fr-over'); if (ov) ov.style.display = 'none';
     updateFruitHud();
     stopFruitLoop();
@@ -316,12 +356,15 @@
   function stopFruitLoop() { if (F.raf) cancelAnimationFrame(F.raf); F.raf = 0; }
   function dropFruit() {
     if (!F.w || F.w.over || F.cool > 0) return;
+    if (F.pending) return;
     addFruit(F.w, F.cur, F.aimX, 48);
+    F.drops++;
     U.tone(320, 0, 0.06, 'sine', 0.05);
     F.cur = F.next; F.next = randDropTier(); F.cool = 0.55;
     var r = FRUITS[F.cur].r;
     F.aimX = Math.max(r, Math.min(360 - r, F.aimX));
     updateFruitHud();
+    persistFruit();
   }
   function updateFruitHud() {
     var s = $('fr-score'); if (s) s.textContent = F.w ? F.w.score : 0;
@@ -354,7 +397,9 @@
         fruitGameOver();
       }
     });
-    if (events.length) updateFruitHud();
+    if (events.length) { updateFruitHud(); persistFruit(); }
+    F.saveT += dt;
+    if (F.saveT > 2) { F.saveT = 0; persistFruit(); }
     drawFruit();
   }
   function drawFruit() {
@@ -414,6 +459,7 @@
     ctx.textBaseline = 'alphabetic';
   }
   function fruitGameOver() {
+    App.Resume.clear('fruit');
     mission('fruit');
     var isBest = F.w.score > (SD.fruitBest || 0);
     if (isBest) { SD.fruitBest = F.w.score; save(); }
@@ -437,8 +483,36 @@
   }
 
   /* ── 🔢 숫자 합치기 2048 화면 ── */
-  var N = { board: [], score: 0, undo: [], won2048: false, won4096: false, over: false, missionDone: false };
-  function openNum() { App.show('num2048'); renderNum(); newNumGame(); }
+  var N = { board: [], score: 0, undo: [], won2048: false, won4096: false, over: false, missionDone: false, moves: 0, pending: false };
+  function openNum() {
+    App.show('num2048'); renderNum();
+    var d = App.Resume.get('num2048');
+    if (d && d.moves > 0 && Array.isArray(d.board) && d.board.length === 16) {
+      N.pending = true;
+      loadNum(d);
+      App.Resume.ask({
+        emoji: '🔢', title: '이어서 할까요?',
+        summary: '숫자 합치기 · 점수 ' + d.score + '점 · 가장 큰 숫자 ' + maxTile(d.board),
+        onResume: function () { N.pending = false; },
+        onNew: function () { N.pending = false; App.Resume.clear('num2048'); newNumGame(); }
+      });
+    } else newNumGame();
+  }
+  function persistNum() {
+    if (N.pending || N.over || N.moves === 0) return;
+    App.Resume.save('num2048', {
+      board: N.board, score: N.score, undo: N.undo, moves: N.moves,
+      won2048: N.won2048, won4096: N.won4096, missionDone: N.missionDone
+    });
+  }
+  function loadNum(d) {
+    N.board = d.board.slice(); N.score = d.score || 0;
+    N.undo = Array.isArray(d.undo) ? d.undo : [];
+    N.moves = d.moves || 0; N.over = false;
+    N.won2048 = !!d.won2048; N.won4096 = !!d.won4096; N.missionDone = !!d.missionDone;
+    var ov = $('num-over'); if (ov) ov.style.display = 'none';
+    drawNum(-1, []);
+  }
   function renderNum() {
     $('num-body').innerHTML =
       guideHtml('num', '👆 쓱 밀거나 화살표를 눌러요. 같은 숫자를 합쳐요!') +
@@ -446,8 +520,9 @@
         '<span class="mg-chip">⭐ 점수 <b id="num-score">0</b></span>' +
         '<span class="mg-chip">🏆 최고 <b id="num-best">' + (SD.numBest || 0) + '</b></span>' +
         '<button class="mg-btn" id="num-undo" onclick="MergeGames.numUndo()">↩ 무르기</button>' +
-        '<button class="mg-btn" onclick="MergeGames.numRestart()">↻ 다시</button>' +
+        '<button class="mg-btn" onclick="MergeGames.numRestart()">↻ 새로 하기</button>' +
       '</div>' +
+      '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' +
       '<div class="mg-stage"><div id="num-board"></div>' +
         '<div class="mg-over" id="num-over" style="display:none"></div></div>' +
       '<div class="num-pad">' +
@@ -468,9 +543,10 @@
     });
   }
   function newNumGame() {
+    App.Resume.clear('num2048');
     N.board = new Array(16).fill(0);
     spawn2048(N.board); spawn2048(N.board);
-    N.score = 0; N.undo = []; N.won2048 = false; N.won4096 = false; N.over = false; N.missionDone = false;
+    N.score = 0; N.undo = []; N.won2048 = false; N.won4096 = false; N.over = false; N.missionDone = false; N.moves = 0;
     var ov = $('num-over'); if (ov) ov.style.display = 'none';
     drawNum(-1, []);
   }
@@ -489,13 +565,14 @@
     $('num-undo').textContent = '↩ 무르기' + (N.undo.length ? ' (' + N.undo.length + ')' : '');
   }
   function numMove(dir) {
-    if (N.over) return;
+    if (N.over || N.pending) return;
     var res = move2048(N.board, dir);
     if (!res.moved) { U.beep('ng'); return; }
     N.undo.push({ board: N.board.slice(), score: N.score });
     if (N.undo.length > 10) N.undo.shift();
     N.board = res.board;
     N.score += res.gained;
+    N.moves++;
     var cell = spawn2048(N.board);
     if (N.score > (SD.numBest || 0)) { SD.numBest = N.score; save(); }
     var mt = maxTile(N.board);
@@ -506,6 +583,7 @@
     if (mt >= 4096 && !N.won4096) { N.won4096 = true; numCelebrate(4096); }
     else if (mt >= 2048 && !N.won2048) { N.won2048 = true; numCelebrate(2048); }
     else if (isOver2048(N.board)) numGameOver();
+    persistNum();
   }
   function numCelebrate(tile) {
     U.doConfetti(); U.beep('win');
@@ -522,6 +600,7 @@
   }
   function numGameOver() {
     N.over = true;
+    App.Resume.clear('num2048');
     mission('num2048');
     U.beep('ng');
     var ov = $('num-over');
@@ -537,8 +616,10 @@
     var prev = N.undo.pop();
     if (!prev) return;
     N.board = prev.board; N.score = prev.score; N.over = false;
+    if (N.moves > 0) N.moves--;
     var ov = $('num-over'); if (ov) ov.style.display = 'none';
     drawNum(-1, []);
+    if (N.moves === 0) App.Resume.clear('num2048'); else persistNum();
   }
 
   /* ── 🌈 순서 기억하기 화면 ── */
@@ -553,15 +634,44 @@
     { name: '🌿 보통', speed: 520, start: 3 },
     { name: '🌳 어려움', speed: 400, start: 4 }
   ];
-  var SM = { diff: 0, seq: [], input: [], round: 0, phase: 'idle', mistakes: 0, timers: [], rewarded: false };
-  function openSimon() { App.show('simon'); renderSimon(); }
+  var SM = { diff: 0, seq: [], input: [], round: 0, phase: 'idle', mistakes: 0, timers: [], rewarded: false, playing: false, pending: false };
+  function openSimon() {
+    App.show('simon');
+    var d = App.Resume.get('simon');
+    if (d && d.round >= 2 && Array.isArray(d.seq) && d.seq.length) {
+      SM.diff = d.diff || 0;
+      renderSimon();
+      SM.pending = true;
+      $('sm-round').textContent = d.round;
+      smStatus('💾 저장된 ' + d.round + '단계가 있어요!');
+      App.Resume.ask({
+        emoji: '🌈', title: '이어서 할까요?',
+        summary: '순서 기억하기 · ' + DIFFS[d.diff || 0].name + ' · ' + d.round + '단계(순서 ' + d.seq.length + '개)까지 했어요',
+        onResume: function () {
+          SM.pending = false;
+          SM.seq = d.seq.slice(); SM.round = d.round; SM.mistakes = d.mistakes || 0;
+          SM.input = []; SM.playing = true; SM.rewarded = d.round >= 8;
+          $('sm-round').textContent = SM.round;
+          $('sm-actions').innerHTML = '';
+          simonPlayback(); /* 순서를 다시 보여 주고 이어서 입력받는다 */
+        },
+        onNew: function () { SM.pending = false; App.Resume.clear('simon'); renderSimon(); }
+      });
+    } else renderSimon();
+  }
+  function persistSimon() {
+    if (SM.pending || !SM.playing || SM.round < 2) return;
+    App.Resume.save('simon', { diff: SM.diff, seq: SM.seq, round: SM.round, mistakes: SM.mistakes });
+  }
   function renderSimon() {
     $('simon-body').innerHTML =
       guideHtml('simon', '👀 반짝이는 순서를 보고 똑같이 눌러요!') +
       '<div class="mg-hud">' +
         '<span class="mg-chip">🎯 <b id="sm-round">0</b>단계</span>' +
         '<span class="mg-chip">🏆 최고 <b id="sm-best">' + (SD.simonBest || 0) + '</b>단계</span>' +
+        '<button class="mg-btn" onclick="MergeGames.simonRestart()">↻ 새로 하기</button>' +
       '</div>' +
+      '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' +
       '<div class="mg-chips" id="sm-diffs">' +
         DIFFS.map(function (d, i) {
           return '<button class="mg-diff' + (i === SM.diff ? ' on' : '') + '" onclick="MergeGames.simonDiff(' + i + ')">' + d.name + '</button>';
@@ -589,7 +699,8 @@
   }
   function simonStart() {
     smClearTimers();
-    SM.seq = []; SM.round = 0; SM.mistakes = 0; SM.rewarded = false;
+    App.Resume.clear('simon');
+    SM.seq = []; SM.round = 0; SM.mistakes = 0; SM.rewarded = false; SM.playing = true;
     $('sm-actions').innerHTML = '';
     simonNextRound(true);
   }
@@ -599,6 +710,7 @@
     while (SM.seq.length < target) SM.seq.push(Math.floor(Math.random() * PADS.length));
     SM.input = [];
     $('sm-round').textContent = SM.round;
+    persistSimon();
     simonPlayback();
   }
   function simonPlayback() {
@@ -620,6 +732,7 @@
     var res = simonCheck(SM.seq, SM.input);
     if (res === 'wrong') {
       SM.mistakes++;
+      persistSimon();
       U.beep('ng');
       if (SM.mistakes >= 2) { simonGameOver(); return; }
       SM.phase = 'idle';
@@ -641,6 +754,8 @@
   }
   function simonGameOver() {
     SM.phase = 'idle';
+    SM.playing = false;
+    App.Resume.clear('simon');
     if (SM.round >= 4) mission('simon');
     smStatus('🌈 ' + SM.round + '단계까지 했어요! ' +
       (SM.round >= 6 ? '기억력이 정말 좋아요!' : '조금씩 길어지니까 또 해 봐요!'));
@@ -650,15 +765,44 @@
   }
 
   /* ── 🔷 패턴 완성하기 화면 ── */
-  var PT = { level: 1, q: 0, correct: 0, cur: null, lock: false };
+  var PT = { level: 1, q: 0, correct: 0, cur: null, lock: false, finished: false, pending: false };
   var PT_TOTAL = 8;
-  function openPattern() { App.show('pattern'); renderPattern(); patternStart(PT.level); }
+  function openPattern() {
+    App.show('pattern'); renderPattern();
+    var d = App.Resume.get('pattern');
+    if (d && d.q > 0 && d.q < PT_TOTAL && d.cur) {
+      PT.level = d.level || 1;
+      PT.pending = true;
+      patternLevels();
+      $('pt-prog').textContent = (d.q + 1) + ' / ' + PT_TOTAL + ' 문제';
+      $('pt-score').textContent = d.correct || 0;
+      App.Resume.ask({
+        emoji: '🔷', title: '이어서 할까요?',
+        summary: '패턴 완성하기 · ' + ['🌱 쉬움', '🌿 보통', '🌳 어려움'][(d.level || 1) - 1] +
+          ' · ' + d.q + '문제 풀고 ' + (d.correct || 0) + '개 맞혔어요',
+        onResume: function () {
+          PT.pending = false;
+          PT.q = d.q; PT.correct = d.correct || 0; PT.finished = false;
+          patternLevels();
+          $('pt-actions').innerHTML = '';
+          showPatternQ(d.cur); /* 풀던 문제를 그대로 다시 보여 준다 */
+        },
+        onNew: function () { PT.pending = false; App.Resume.clear('pattern'); patternStart(PT.level, true); }
+      });
+    } else patternStart(PT.level, true);
+  }
+  function persistPattern() {
+    if (PT.pending || PT.finished || PT.q === 0 || PT.q >= PT_TOTAL || !PT.cur) return;
+    App.Resume.save('pattern', { level: PT.level, q: PT.q, correct: PT.correct, cur: PT.cur });
+  }
   function renderPattern() {
     $('pattern-body').innerHTML =
       guideHtml('pattern', '🔍 규칙을 찾아 빈칸에 들어갈 그림을 골라요!') +
       '<div class="mg-chips" id="pt-levels"></div>' +
       '<div class="mg-hud"><span class="mg-chip" id="pt-prog"></span>' +
-      '<span class="mg-chip">⭐ 맞힌 개수 <b id="pt-score">0</b></span></div>' +
+      '<span class="mg-chip">⭐ 맞힌 개수 <b id="pt-score">0</b></span>' +
+      '<button class="mg-btn" onclick="MergeGames.patternRestart()">↻ 새로 하기</button></div>' +
+      '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' +
       '<div class="mg-status" id="pt-status">다음에 올 그림은 무엇일까요?</div>' +
       '<div class="pt-seq" id="pt-seq"></div>' +
       '<div class="pt-choices" id="pt-choices"></div>' +
@@ -672,16 +816,28 @@
         ['🌱 쉬움', '🌿 보통', '🌳 어려움'][lv - 1] + (cleared ? ' ⭐' : '') + '</button>';
     }).join('');
   }
-  function patternStart(level) {
-    PT.level = level; PT.q = 0; PT.correct = 0;
+  function patternStart(level, force) {
+    if (!force && !PT.finished && PT.q > 0 && PT.q < PT_TOTAL) {
+      App.Resume.confirmNew({
+        emoji: '🔷', summary: '지금 풀던 세트(' + PT.q + '문제 진행)는 사라지고 처음부터 시작해요.',
+        onConfirm: function () { patternStart(level, true); }
+      });
+      return;
+    }
+    App.Resume.clear('pattern');
+    PT.level = level; PT.q = 0; PT.correct = 0; PT.finished = false;
     patternLevels();
     $('pt-actions').innerHTML = '';
     patternNext();
   }
   function patternNext() {
     if (PT.q >= PT_TOTAL) { patternFinish(); return; }
-    PT.cur = makePattern(PT.level);
+    showPatternQ(makePattern(PT.level));
+  }
+  function showPatternQ(cur) {
+    PT.cur = cur;
     PT.lock = false;
+    persistPattern();
     $('pt-prog').textContent = (PT.q + 1) + ' / ' + PT_TOTAL + ' 문제';
     $('pt-score').textContent = PT.correct;
     $('pt-status').textContent = '다음에 올 그림은 무엇일까요?';
@@ -714,9 +870,15 @@
     }
     $('pt-score').textContent = PT.correct;
     PT.q++;
-    setTimeout(patternNext, 1100);
+    if (PT.q < PT_TOTAL) { PT.cur = makePattern(PT.level); persistPattern(); }
+    setTimeout(function () {
+      if (PT.q >= PT_TOTAL) patternFinish();
+      else showPatternQ(PT.cur);
+    }, 1100);
   }
   function patternFinish() {
+    PT.finished = true;
+    App.Resume.clear('pattern');
     var stars = PT.correct >= 8 ? 3 : (PT.correct >= 6 ? 2 : (PT.correct >= 4 ? 1 : 0));
     mission('pattern');
     if (!SD.patternCleared) SD.patternCleared = [];
@@ -745,15 +907,44 @@
   /* ── 등록 ── */
   window.MergeGames = {
     say: say,
-    openFruit: openFruit, fruitRestart: function () { newFruitGame(); },
+    openFruit: openFruit,
+    fruitRestart: function () {
+      if (F.w && !F.w.over && F.drops > 0) {
+        App.Resume.confirmNew({
+          emoji: '🍉', summary: '지금 판(점수 ' + F.w.score + '점)은 사라지고 처음부터 시작해요.',
+          onConfirm: function () { newFruitGame(); }
+        });
+      } else newFruitGame();
+    },
     openNum: openNum, numMove: numMove, numUndo: numUndo,
-    numRestart: function () { newNumGame(); },
+    numRestart: function () {
+      if (!N.over && N.moves > 0) {
+        App.Resume.confirmNew({
+          emoji: '🔢', summary: '지금 판(점수 ' + N.score + '점)은 사라지고 처음부터 시작해요.',
+          onConfirm: function () { newNumGame(); }
+        });
+      } else newNumGame();
+    },
     numContinue: function () { var ov = $('num-over'); if (ov) ov.style.display = 'none'; },
     openSimon: openSimon,
-    simonDiff: function (i) { SM.diff = i; smClearTimers(); SM.phase = 'idle'; renderSimon(); },
+    simonDiff: function (i) {
+      var go = function () { SM.diff = i; smClearTimers(); SM.phase = 'idle'; SM.playing = false; App.Resume.clear('simon'); renderSimon(); };
+      if (SM.playing && SM.round >= 2) {
+        App.Resume.confirmNew({ emoji: '🌈', summary: '난이도를 바꾸면 지금 판(' + SM.round + '단계)은 사라져요.', onConfirm: go });
+      } else go();
+    },
+    simonRestart: function () {
+      if (SM.playing && SM.round >= 2) {
+        App.Resume.confirmNew({
+          emoji: '🌈', summary: '지금 판(' + SM.round + '단계)은 사라지고 처음부터 시작해요.',
+          onConfirm: function () { smClearTimers(); SM.phase = 'idle'; SM.playing = false; App.Resume.clear('simon'); renderSimon(); }
+        });
+      } else { smClearTimers(); SM.phase = 'idle'; SM.playing = false; renderSimon(); }
+    },
     simonStart: simonStart, simonTap: simonTap,
     simonReplay: function () { SM.input = []; $('sm-actions').innerHTML = ''; simonPlayback(); },
-    openPattern: openPattern, patternStart: patternStart, patternAnswer: patternAnswer
+    openPattern: openPattern, patternStart: patternStart, patternAnswer: patternAnswer,
+    patternRestart: function () { patternStart(PT.level); }
   };
   App.openFruit = openFruit;
   App.openNum2048 = openNum;
@@ -761,4 +952,8 @@
   App.openPattern = openPattern;
   App.onLeave.push(stopFruitLoop);
   App.onLeave.push(smClearTimers);
+  App.Resume.onFlush(persistFruit);
+  App.Resume.onFlush(persistNum);
+  App.Resume.onFlush(persistSimon);
+  App.Resume.onFlush(persistPattern);
 })();
