@@ -38,6 +38,10 @@
     { id: 'fish', cat: 'play', em: '🎣', title: '물고기 2마리 잡기', need: 2, open: 'openFishing' },
     { id: 'balloon', cat: 'play', em: '🎈', title: '풍선 60점 넘기기', need: 1, open: 'openBalloon' },
     { id: 'baduk', cat: 'play', em: '⚫', title: '바둑 배우기·대결 1번 하기', need: 1, open: 'openBaduk' },
+    { id: 'fruit', cat: 'play', em: '🍉', title: '과일 합치기 1판 하기', need: 1, open: 'openFruit' },
+    { id: 'num2048', cat: 'play', em: '🔢', title: '숫자 합치기 256 만들기', need: 1, open: 'openNum2048' },
+    { id: 'simon', cat: 'play', em: '🌈', title: '순서 기억하기 4단계 가기', need: 1, open: 'openSimon' },
+    { id: 'pattern', cat: 'play', em: '🔷', title: '패턴 완성하기 1판 하기', need: 1, open: 'openPattern' },
     /* 교감 */
     { id: 'feed', cat: 'care', em: '🍎', title: '친구에게 간식 1번 주기', need: 1, open: 'feed' }
   ];

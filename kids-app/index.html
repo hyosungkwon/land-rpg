@@ -11,7 +11,7 @@ window.__errs = [];
 addEventListener('error', function (e) { try { window.__errs.push(String(e.message || 'error')); } catch (_) {} });
 addEventListener('unhandledrejection', function (e) { try { window.__errs.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); } catch (_) {} });
 </script>
-<link rel="stylesheet" href="style.css?v=f9e49f5e">
+<link rel="stylesheet" href="style.css?v=6488e146">
 </head>
 <body>
 
@@ -106,6 +106,22 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
           <span class="duo-banner-desc">처음부터 배우기 · 30급부터 급수별 AI 대전 · 둘이 함께하기</span>
         </span>
         <span class="duo-banner-badge">NEW · 바둑</span>
+      </button>
+      <button class="game-card gc-fruit" onclick="MergeGames.openFruit()" aria-label="과일 합치기 열기">
+        <span class="gc-icon">🍉</span><span class="gc-title">과일 합치기</span>
+        <span class="gc-desc">떨어뜨려 합치면 더 큰 과일! 수박 만들기</span><span class="gc-badge">NEW · 합치기</span>
+      </button>
+      <button class="game-card gc-num" onclick="MergeGames.openNum()" aria-label="숫자 합치기 2048 열기">
+        <span class="gc-icon">🔢</span><span class="gc-title">숫자 합치기</span>
+        <span class="gc-desc">같은 숫자를 합쳐 2048·4096 도전</span><span class="gc-badge">NEW · 2048</span>
+      </button>
+      <button class="game-card gc-simon" onclick="MergeGames.openSimon()" aria-label="순서 기억하기 열기">
+        <span class="gc-icon">🌈</span><span class="gc-title">순서 기억하기</span>
+        <span class="gc-desc">반짝이는 순서 따라 누르기</span><span class="gc-badge">NEW · 기억력</span>
+      </button>
+      <button class="game-card gc-pattern" onclick="MergeGames.openPattern()" aria-label="패턴 완성하기 열기">
+        <span class="gc-icon">🔷</span><span class="gc-title">패턴 완성하기</span>
+        <span class="gc-desc">규칙을 찾아 빈칸 그림 고르기</span><span class="gc-badge">NEW · 규칙 찾기</span>
       </button>
       <button class="game-card gc-puzzle" onclick="App.openPuzzle()">
         <span class="gc-icon">🧩</span><span class="gc-title">퍼즐</span>
@@ -1097,6 +1113,36 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
   <div id="bd-body" class="bd-body"></div>
 </div>
 
+<!-- ══════════ 🍉 합치기·두뇌 게임 (merge.js) ══════════ -->
+<div id="fruit" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="App.home()">← 뒤로</button>
+    <span class="sub-title">🍉 과일 합치기</span>
+  </div>
+  <div id="fruit-body" class="mg-body"></div>
+</div>
+<div id="num2048" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="App.home()">← 뒤로</button>
+    <span class="sub-title">🔢 숫자 합치기 2048</span>
+  </div>
+  <div id="num-body" class="mg-body"></div>
+</div>
+<div id="simon" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="App.home()">← 뒤로</button>
+    <span class="sub-title">🌈 순서 기억하기</span>
+  </div>
+  <div id="simon-body" class="mg-body"></div>
+</div>
+<div id="pattern" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="App.home()">← 뒤로</button>
+    <span class="sub-title">🔷 패턴 완성하기</span>
+  </div>
+  <div id="pattern-body" class="mg-body"></div>
+</div>
+
 <!-- 부모님 메뉴 짧은 알림 -->
 <div id="parent-toast"></div>
 
@@ -1178,12 +1224,13 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 <script src="js/learn.js?v=5ea8bf8d"></script>
 <script src="js/fishing.js?v=21358929"></script>
 <script src="js/pet.js?v=ef859fc2"></script>
-<script src="js/mission.js?v=f676935c"></script>
+<script src="js/mission.js?v=505aa433"></script>
 <script src="js/life.js?v=f3408133"></script>
 <script src="js/exhibit.js?v=83f0bcb0"></script>
 <script src="js/parent.js?v=6499d582"></script>
 <script src="js/duo.js?v=2bb2f3c7"></script>
 <script src="js/baduk.js?v=0a9014a2"></script>
+<script src="js/merge.js?v=7f3cb86c"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
