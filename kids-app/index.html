@@ -11,7 +11,7 @@ window.__errs = [];
 addEventListener('error', function (e) { try { window.__errs.push(String(e.message || 'error')); } catch (_) {} });
 addEventListener('unhandledrejection', function (e) { try { window.__errs.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); } catch (_) {} });
 </script>
-<link rel="stylesheet" href="style.css?v=29451ed3">
+<link rel="stylesheet" href="style.css?v=3104e1d2">
 </head>
 <body>
 
@@ -98,6 +98,14 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
           <span class="duo-banner-desc">폰 하나로 아빠랑! 기억력 대결 · 마주 보고 덧셈 · 이어 그리기</span>
         </span>
         <span class="duo-banner-badge">NEW · 아빠랑 유아</span>
+      </button>
+      <button class="game-card gc-baduk" onclick="Baduk.open()" aria-label="바둑 놀이 열기">
+        <span class="gc-icon">⚫⚪</span>
+        <span class="duo-banner-info">
+          <span class="duo-banner-title">바둑 놀이</span>
+          <span class="duo-banner-desc">처음부터 배우기 · 30급부터 급수별 AI 대전 · 둘이 함께하기</span>
+        </span>
+        <span class="duo-banner-badge">NEW · 바둑</span>
       </button>
       <button class="game-card gc-puzzle" onclick="App.openPuzzle()">
         <span class="gc-icon">🧩</span><span class="gc-title">퍼즐</span>
@@ -1080,6 +1088,15 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
   </div>
 </div>
 
+<!-- ══════════ ⚫⚪ 바둑 놀이 (배우기 · 급수별 AI · 함께하기) ══════════ -->
+<div id="baduk" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="Baduk.back()">← 뒤로</button>
+    <span class="sub-title" id="bd-title">⚫⚪ 바둑 놀이</span>
+  </div>
+  <div id="bd-body" class="bd-body"></div>
+</div>
+
 <!-- 부모님 메뉴 짧은 알림 -->
 <div id="parent-toast"></div>
 
@@ -1161,11 +1178,12 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 <script src="js/learn.js?v=5ea8bf8d"></script>
 <script src="js/fishing.js?v=21358929"></script>
 <script src="js/pet.js?v=ef859fc2"></script>
-<script src="js/mission.js?v=cd7f8b66"></script>
+<script src="js/mission.js?v=f676935c"></script>
 <script src="js/life.js?v=f3408133"></script>
 <script src="js/exhibit.js?v=83f0bcb0"></script>
 <script src="js/parent.js?v=6499d582"></script>
 <script src="js/duo.js?v=2bb2f3c7"></script>
+<script src="js/baduk.js?v=d9a6c376"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });

@@ -37,6 +37,7 @@
     { id: 'diff', cat: 'play', em: '🔍', title: '틀린그림찾기 1판 깨기', need: 1, open: 'openDiff' },
     { id: 'fish', cat: 'play', em: '🎣', title: '물고기 2마리 잡기', need: 2, open: 'openFishing' },
     { id: 'balloon', cat: 'play', em: '🎈', title: '풍선 60점 넘기기', need: 1, open: 'openBalloon' },
+    { id: 'baduk', cat: 'play', em: '⚫', title: '바둑 배우기·대결 1번 하기', need: 1, open: 'openBaduk' },
     /* 교감 */
     { id: 'feed', cat: 'care', em: '🍎', title: '친구에게 간식 1번 주기', need: 1, open: 'feed' }
   ];

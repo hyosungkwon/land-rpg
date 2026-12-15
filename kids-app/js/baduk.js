@@ -1,0 +1,902 @@
+/* kids-app/js/baduk.js — ⚫⚪ 바둑 놀이 (5단계)
+   ① 🌱 배우기: 돌 놓기 → 활로 → 따내기 → 살리기 → 패 → 집 → 계가, 단계별 직접 눌러보기
+   ② 🤖 급수별 AI 대전: 30급 새싹부터 3급 바둑왕 도전까지, 9·13·19줄 · 접바둑 · 힌트
+   ③ 🤝 함께하기: 폰 하나로 둘이 번갈아 두기(캐릭터 선택 · 무르기 · 기권 · 계가)
+   규칙: 따내기 · 자살수 금지 · 패(슈퍼패) · 패스 · 종국 계가(집+따낸 돌, 덤 포함) 정식 구현.
+   AI는 외부 엔진 없이 휴리스틱(따내기/단수 방어/활로/영향력) + 급수별 실수율로 동작한다.
+   저장: kidsapp4 에 baduk* 필드만 더한다 → 예전 세이브와 그대로 호환. 백엔드 없음(온라인 대전 없음). */
+(function () {
+  'use strict';
+
+  /* ═══════════════ 규칙 엔진 (순수 로직 — Node 테스트 가능) ═══════════════ */
+  var EMPTY = 0, BLACK = 1, WHITE = 2;
+  function opp(c) { return c === BLACK ? WHITE : BLACK; }
+  function idx(size, x, y) { return y * size + x; }
+  function inB(size, x, y) { return x >= 0 && y >= 0 && x < size && y < size; }
+  function neighbors(size, i) {
+    var x = i % size, y = (i / size) | 0, out = [];
+    if (x > 0) out.push(i - 1);
+    if (x < size - 1) out.push(i + 1);
+    if (y > 0) out.push(i - size);
+    if (y < size - 1) out.push(i + size);
+    return out;
+  }
+  function groupOf(board, size, start) {
+    var color = board[start], stones = [], libs = {}, seen = {}, stack = [start];
+    seen[start] = true;
+    while (stack.length) {
+      var i = stack.pop();
+      stones.push(i);
+      neighbors(size, i).forEach(function (n) {
+        if (board[n] === EMPTY) libs[n] = true;
+        else if (board[n] === color && !seen[n]) { seen[n] = true; stack.push(n); }
+      });
+    }
+    return { stones: stones, liberties: Object.keys(libs).map(Number), color: color };
+  }
+  function boardKey(board, turn) { return board.join('') + '|' + turn; }
+
+  function handicapPoints(size, n) {
+    var lo = size >= 13 ? 3 : 2, hi = size - 1 - lo, mid = (size - 1) / 2;
+    var pts = [
+      [hi, lo], [lo, hi], [hi, hi], [lo, lo],           /* 네 귀 */
+      [mid, mid],                                        /* 천원 */
+      [lo, mid], [hi, mid], [mid, lo], [mid, hi]         /* 변 */
+    ];
+    var order = { 2: [0, 1], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4],
+      6: [0, 1, 2, 3, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6], 8: [0, 1, 2, 3, 5, 6, 7, 8],
+      9: [0, 1, 2, 3, 4, 5, 6, 7, 8] };
+    return (order[n] || []).map(function (k) { return pts[k]; });
+  }
+
+  function createGame(size, opts) {
+    opts = opts || {};
+    var handicap = opts.handicap || 0;
+    var board = new Array(size * size).fill(EMPTY);
+    if (handicap >= 2) handicapPoints(size, handicap).forEach(function (p) { board[idx(size, p[0], p[1])] = BLACK; });
+    var st = {
+      size: size, board: board,
+      turn: handicap >= 2 ? WHITE : BLACK,
+      captures: { 1: 0, 2: 0 },
+      komi: typeof opts.komi === 'number' ? opts.komi : (handicap >= 2 ? 0.5 : 6.5),
+      handicap: handicap, passes: 0, over: false, resigned: 0,
+      lastMove: -1, moveNo: 0, history: [], moves: []
+    };
+    st.history.push(boardKey(board, st.turn));
+    return st;
+  }
+  function clone(st) {
+    return {
+      size: st.size, board: st.board.slice(), turn: st.turn,
+      captures: { 1: st.captures[1], 2: st.captures[2] },
+      komi: st.komi, handicap: st.handicap, passes: st.passes, over: st.over,
+      resigned: st.resigned, lastMove: st.lastMove, moveNo: st.moveNo,
+      history: st.history.slice(), moves: st.moves.slice()
+    };
+  }
+  /* 착수 시도 → {state, captured:[idx]} 또는 {error:'occupied'|'suicide'|'ko'|'over'|'turn'} */
+  function play(st, color, x, y) {
+    if (st.over) return { error: 'over' };
+    if (color !== st.turn) return { error: 'turn' };
+    if (!inB(st.size, x, y)) return { error: 'outside' };
+    var i = idx(st.size, x, y);
+    if (st.board[i] !== EMPTY) return { error: 'occupied' };
+    var ns = clone(st), size = st.size;
+    ns.board[i] = color;
+    var captured = [], checked = {};
+    neighbors(size, i).forEach(function (n) {
+      if (ns.board[n] === opp(color) && !checked[n]) {
+        var g = groupOf(ns.board, size, n);
+        g.stones.forEach(function (s) { checked[s] = true; });
+        if (g.liberties.length === 0) captured = captured.concat(g.stones);
+      }
+    });
+    captured.forEach(function (s) { ns.board[s] = EMPTY; });
+    var mine = groupOf(ns.board, size, i);
+    if (mine.liberties.length === 0) return { error: 'suicide' };
+    ns.turn = opp(color);
+    var key = boardKey(ns.board, ns.turn);
+    if (ns.history.indexOf(key) >= 0) return { error: 'ko' };
+    ns.history.push(key);
+    ns.captures[color] += captured.length;
+    ns.passes = 0; ns.lastMove = i; ns.moveNo++;
+    ns.moves.push({ color: color, x: x, y: y, captured: captured.length });
+    return { state: ns, captured: captured };
+  }
+  function pass(st, color) {
+    if (st.over || color !== st.turn) return { error: 'turn' };
+    var ns = clone(st);
+    ns.passes++; ns.turn = opp(color); ns.lastMove = -1; ns.moveNo++;
+    ns.moves.push({ color: color, pass: true });
+    if (ns.passes >= 2) ns.over = true;
+    return { state: ns };
+  }
+  function resign(st, color) {
+    var ns = clone(st);
+    ns.over = true; ns.resigned = color;
+    ns.moves.push({ color: color, resign: true });
+    return ns;
+  }
+  /* 한국식 계가: 집 + 따낸 돌 (+백 덤). 죽은 돌은 빼지 않으므로 종국 전 정리 안내가 필요하다. */
+  function score(st) {
+    var size = st.size, seen = {}, terr = { 1: 0, 2: 0 }, neutral = 0, owner = new Array(size * size).fill(0);
+    for (var i = 0; i < size * size; i++) {
+      if (st.board[i] !== EMPTY || seen[i]) continue;
+      var region = [], border = {}, stack = [i];
+      seen[i] = true;
+      while (stack.length) {
+        var c = stack.pop();
+        region.push(c);
+        neighbors(size, c).forEach(function (n) {
+          if (st.board[n] === EMPTY && !seen[n]) { seen[n] = true; stack.push(n); }
+          else if (st.board[n] !== EMPTY) border[st.board[n]] = true;
+        });
+      }
+      var cols = Object.keys(border);
+      if (cols.length === 1) {
+        terr[cols[0]] += region.length;
+        region.forEach(function (r) { owner[r] = +cols[0]; });
+      } else neutral += region.length;
+    }
+    var black = terr[1] + st.captures[1];
+    var white = terr[2] + st.captures[2] + st.komi;
+    return {
+      blackTerritory: terr[1], whiteTerritory: terr[2], neutral: neutral, owner: owner,
+      blackCaptures: st.captures[1], whiteCaptures: st.captures[2], komi: st.komi,
+      black: black, white: white, diff: black - white,
+      winner: black > white ? BLACK : WHITE
+    };
+  }
+  function legalMoves(st, color) {
+    var out = [];
+    for (var y = 0; y < st.size; y++) for (var x = 0; x < st.size; x++)
+      if (st.board[idx(st.size, x, y)] === EMPTY && play(st, color, x, y).state) out.push([x, y]);
+    return out;
+  }
+
+  /* ── AI 휴리스틱 ─────────────────────────────────── */
+  function isOwnEye(board, size, i, color) {
+    return neighbors(size, i).every(function (n) { return board[n] === color; });
+  }
+  function evaluateMove(st, color, x, y) {
+    var r = play(st, color, x, y);
+    if (!r.state) return -Infinity;
+    var ns = r.state, size = st.size, i = idx(size, x, y), s = 0;
+    s += r.captured.length * 14;                                   /* 따내기 */
+    var mine = groupOf(ns.board, size, i);
+    if (mine.liberties.length === 1 && r.captured.length === 0) s -= 9 + mine.stones.length * 5; /* 자충 */
+    s += Math.min(mine.liberties.length, 6) * 0.7;
+    var seenG = {};
+    neighbors(size, i).forEach(function (n) {
+      if (st.board[n] === color && !seenG[n]) {                    /* 단수인 내 돌 살리기 */
+        var g = groupOf(st.board, size, n);
+        g.stones.forEach(function (q) { seenG[q] = true; });
+        if (g.liberties.length === 1) s += 8 + g.stones.length * 9;
+        else if (g.liberties.length === 2) s += 1.5;
+        s += 1.2;                                                  /* 연결 */
+      } else if (ns.board[n] === opp(color) && !seenG[n]) {        /* 상대 단수 몰기 */
+        var og = groupOf(ns.board, size, n);
+        og.stones.forEach(function (q) { seenG[q] = true; });
+        if (og.liberties.length === 1) s += 5 + og.stones.length * 7;
+        else if (og.liberties.length === 2) s += 1 + og.stones.length * 0.8;
+      } else if (st.board[n] === EMPTY) s += 0.35;                 /* 영향력 */
+    });
+    /* 자리 값: 3·4선 선호, 1선 기피(따내기/방어 제외), 초반 귀·변 */
+    var line = Math.min(x, y, size - 1 - x, size - 1 - y);
+    if (r.captured.length === 0) {
+      if (line === 0) s -= 4; else if (line === 1) s -= 1.2;
+      else if (line === 2 || line === 3) s += 1.6;
+    }
+    var stones = st.moveNo;
+    if (stones < size * 2) {
+      var cornerDist = Math.min(
+        Math.abs(x - 2) + Math.abs(y - 2), Math.abs(x - (size - 3)) + Math.abs(y - 2),
+        Math.abs(x - 2) + Math.abs(y - (size - 3)), Math.abs(x - (size - 3)) + Math.abs(y - (size - 3)));
+      s += Math.max(0, 3 - cornerDist) * 0.9;
+    }
+    /* 상대 돌 근처에서 싸우기 / 멀리 혼자 두기 기피(중반 이후) */
+    var near = 0;
+    for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+      if (inB(size, x + dx, y + dy) && st.board[idx(size, x + dx, y + dy)] !== EMPTY) near++;
+    }
+    s += Math.min(near, 6) * 0.55;
+    if (stones > 6 && near === 0) s -= 2.5;
+    if (isOwnEye(st.board, size, i, color) && r.captured.length === 0) s -= 25; /* 내 눈 메우기 금지 */
+    return s;
+  }
+  /* 상대의 다음 한 수 이득(따내기/단수) 근사 — 상위 급수용 1수 읽기 */
+  function opponentThreat(st, color) {
+    var best = 0, size = st.size;
+    for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) {
+      var i = idx(size, x, y);
+      if (st.board[i] !== EMPTY) continue;
+      var adj = neighbors(size, i).some(function (n) { return st.board[n] !== EMPTY; });
+      if (!adj) continue;
+      var v = evaluateMove(st, color, x, y);
+      if (v > best) best = v;
+    }
+    return best;
+  }
+  var LEVELS = [
+    { kyu: 30, em: '🌱', name: '새싹', size: 9, blunder: 0.55, topN: 8, reply: 0, hint: true, desc: '처음 두는 친구용' },
+    { kyu: 25, em: '🌿', name: '풀잎', size: 9, blunder: 0.42, topN: 6, reply: 0, hint: true, desc: '돌 잡기를 배우는 중' },
+    { kyu: 20, em: '🐣', name: '병아리', size: 9, blunder: 0.3, topN: 5, reply: 0, hint: true, desc: '활로를 세기 시작해요' },
+    { kyu: 18, em: '🐥', name: '아기 닭', size: 9, blunder: 0.22, topN: 4, reply: 0, hint: true, desc: '단수를 잘 봐요' },
+    { kyu: 15, em: '🐰', name: '토끼', size: 9, blunder: 0.14, topN: 3, reply: 0.3, hint: true, desc: '집을 만들기 시작해요' },
+    { kyu: 12, em: '🦊', name: '여우', size: 9, blunder: 0.08, topN: 2, reply: 0.5, hint: false, desc: '꾀가 많아요' },
+    { kyu: 10, em: '🐯', name: '호랑이', size: 13, blunder: 0.04, topN: 2, reply: 0.7, hint: false, desc: '13줄 대결!' },
+    { kyu: 7, em: '🦅', name: '독수리', size: 13, blunder: 0.02, topN: 1, reply: 0.85, hint: false, desc: '멀리까지 봐요' },
+    { kyu: 5, em: '🐉', name: '작은 용', size: 13, blunder: 0, topN: 1, reply: 1, hint: false, desc: '정말 강해요' },
+    { kyu: 3, em: '👑', name: '바둑왕 도전', size: 19, blunder: 0, topN: 1, reply: 1, hint: false, desc: '19줄 큰 바둑판' }
+  ];
+  function chooseMove(st, color, level, rnd) {
+    rnd = rnd || Math.random;
+    var cands = [];
+    for (var y = 0; y < st.size; y++) for (var x = 0; x < st.size; x++) {
+      var i = idx(st.size, x, y);
+      if (st.board[i] !== EMPTY) continue;
+      var v = evaluateMove(st, color, x, y);
+      if (v === -Infinity) continue;
+      cands.push({ x: x, y: y, v: v });
+    }
+    if (!cands.length) return null;
+    cands.sort(function (a, b) { return b.v - a.v; });
+    /* 종반: 둘 만한 곳이 없으면 패스 */
+    var fill = st.moveNo / (st.size * st.size);
+    if (cands[0].v < 1.2 && fill > 0.45) return null;
+    if (cands[0].v < -6) return null;
+    if (rnd() < level.blunder) {
+      var pool = cands.filter(function (c) { return c.v > -8; });
+      if (!pool.length) pool = cands;
+      return pool[Math.floor(rnd() * pool.length)];
+    }
+    var top = cands.slice(0, Math.max(1, level.topN));
+    if (level.reply > 0) {
+      var check = cands.slice(0, Math.min(6, cands.length));
+      check.forEach(function (c) {
+        var ns = play(st, color, c.x, c.y).state;
+        c.v2 = c.v - level.reply * 0.55 * opponentThreat(ns, opp(color));
+      });
+      check.sort(function (a, b) { return b.v2 - a.v2; });
+      top = check.slice(0, Math.max(1, level.topN));
+    }
+    /* 상위 급수는 최선수, 하위는 상위권에서 무작위 */
+    if (top.length === 1 || rnd() < 0.55) return top[0];
+    return top[Math.floor(rnd() * top.length)];
+  }
+  function coordName(size, x, y) {
+    var cols = 'ABCDEFGHJKLMNOPQRSTUVWXYZ';
+    return cols[x] + (size - y);
+  }
+
+  var Engine = {
+    EMPTY: EMPTY, BLACK: BLACK, WHITE: WHITE, opp: opp, idx: idx,
+    groupOf: groupOf, createGame: createGame, play: play, pass: pass, resign: resign,
+    score: score, legalMoves: legalMoves, evaluateMove: evaluateMove,
+    chooseMove: chooseMove, handicapPoints: handicapPoints, coordName: coordName, LEVELS: LEVELS
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
+  if (typeof window === 'undefined') return;
+  window.BadukEngine = Engine;
+
+  /* ═══════════════ 배우기 레슨 데이터 ═══════════════ */
+  /* board: 행 문자열(. 빈칸 B 흑 W 백), answer: 정답 좌표들(any=아무 빈 곳, tap=집 칸 모두 누르기) */
+  var LESSONS = [
+    { id: 'place', em: '⚫', title: '돌 놓기', desc: '줄이 만나는 곳에 돌을 놓아요', tasks: [
+      { size: 5, board: ['.....', '.....', '.....', '.....', '.....'], say: '바둑돌은 줄과 줄이 만나는 곳에 놓아요. 가운데 반짝이는 곳을 눌러 봐요!', mark: [[2, 2]], answer: [[2, 2]], praise: '잘했어요! 흑돌을 놓았어요 ⚫' },
+      { size: 5, board: ['.....', '.....', '..B..', '.....', '.....'], turn: 2, say: '이번엔 백돌 차례! 아무 빈 곳이나 눌러서 백돌을 놓아 봐요.', any: true, praise: '좋아요! 흑과 백이 번갈아 둬요 ⚫⚪' },
+      { size: 5, board: ['.....', '.B...', '.....', '...W.', '.....'], say: '흑 차례예요. 백돌 옆자리(위·아래·왼쪽·오른쪽 중 하나)에 놓아 봐요.', answer: [[3, 2], [2, 3], [4, 3], [3, 4]], praise: '딱 붙였어요! 이제 돌들이 이웃이 됐어요' }
+    ] },
+    { id: 'liberty', em: '🫧', title: '활로(숨구멍)', desc: '돌이 숨 쉬는 빈자리를 세어 봐요', tasks: [
+      { size: 5, board: ['.....', '.....', '..W..', '.....', '.....'], say: '백돌의 숨구멍을 활로라고 해요. 반짝이는 숨구멍 중 하나를 눌러 봐요.', mark: [[2, 1], [1, 2], [3, 2], [2, 3]], answer: [[2, 1], [1, 2], [3, 2], [2, 3]], praise: '맞아요! 가운데 돌은 활로가 4개예요 🫧' },
+      { size: 5, board: ['.....', '.....', '.....', '.....', 'W....'], say: '구석에 있는 백돌의 숨구멍은 몇 개일까요? 숨구멍 중 하나를 눌러 봐요.', answer: [[1, 4], [0, 3]], praise: '구석 돌은 활로가 2개뿐! 그래서 조심해야 해요' },
+      { size: 5, board: ['.....', '..BW.', '..B..', '.....', '.....'], say: '흑돌 두 개가 붙었어요. 붙은 돌은 한 몸! 숨구멍 중 하나를 눌러 봐요.', answer: [[1, 1], [2, 0], [1, 2], [3, 2], [2, 3]], praise: '붙은 돌은 활로를 함께 써요. 활로 5개!' }
+    ] },
+    { id: 'capture', em: '🎯', title: '따내기(돌 잡기)', desc: '숨구멍을 다 막으면 돌을 잡아요', tasks: [
+      { size: 5, board: ['.....', '..B..', '.BWB.', '.....', '.....'], say: '백돌 숨구멍이 하나 남았어요! 마지막 숨구멍을 막아서 잡아 봐요.', answer: [[2, 3]], praise: '잡았다! 숨구멍이 없어진 백돌은 사라져요 🎯' },
+      { size: 5, board: ['.....', '.BB..', 'BWW..', '.BB..', '.....'], say: '백돌 두 개가 한 몸이에요. 마지막 숨구멍 하나를 막으면 둘 다 잡아요!', answer: [[3, 2]], praise: '두 개를 한 번에 잡았어요! 대단해요 🎉' },
+      { size: 5, board: ['WB...', '.....', '.....', '.....', '.....'], say: '구석 백돌은 숨구멍이 2개뿐이에요. 하나는 막혔으니 마지막 하나를 막아 잡아 봐요!', answer: [[0, 1]], praise: '구석 돌 잡기 성공! 숨구멍이 적어 잡기 쉬워요' }
+    ] },
+    { id: 'save', em: '🛟', title: '내 돌 살리기', desc: '위험한 돌을 도망가게 해요', tasks: [
+      { size: 5, board: ['.....', '..W..', '.WBW.', '.....', '.....'], say: '내 흑돌이 위험해요(단수)! 숨구멍 쪽으로 이어서 도망가 봐요.', answer: [[2, 3]], praise: '살았다! 활로가 늘어서 안 잡혀요 🛟' },
+      { size: 5, board: ['.....', '.WW..', 'WBBW.', '.W...', '.....'], say: '흑돌 두 개가 위험해요. 마지막 숨구멍에 이어서 살려 봐요.', answer: [[2, 3]], praise: '둘 다 살렸어요! 단수일 땐 얼른 이어요' },
+      { size: 5, board: ['.....', '.WBW.', '.BWB.', '.....', '.....'], say: '위쪽 흑돌이 위험해요. 가운데 백돌을 잡으면 내 돌도 살아요. 백돌의 마지막 숨구멍을 막아 봐요!', answer: [[2, 3]], praise: '잡으면서 살리기! 고수 같은 수예요 ⭐' }
+    ] },
+    { id: 'ko', em: '🔁', title: '패', desc: '같은 모양이 반복되면 안 돼요', tasks: [
+      { size: 5, board: ['.....', '.BW..', 'BW.W.', '.BW..', '.....'], say: '빈 곳에 흑돌을 놓으면 백돌 하나를 잡아요. 반짝이는 곳을 눌러 봐요!', mark: [[2, 2]], answer: [[2, 2]], praise: '잡았어요! 그런데 백이 바로 되잡으면 같은 모양이 반복돼요' },
+      { size: 5, board: ['.....', '.BW..', 'B.WW.', '.BW..', '.....'], turn: 2, say: '백 차례! 방금 잡힌 자리는 바로 되잡을 수 없어요(패). 다른 빈 곳에 둬 봐요.', forbid: [[1, 2]], any: true, praise: '맞아요! 한 수 쉬었다가 되잡을 수 있어요 🔁' }
+    ] },
+    { id: 'territory', em: '🏠', title: '집 만들기', desc: '내 돌로 둘러싼 빈 곳이 집이에요', tasks: [
+      { size: 5, board: ['.....', '.BBB.', '.B.B.', '.B.B.', '.....'], say: '흑돌 울타리에 구멍이 하나 있어요. 막아서 집을 완성해 봐요!', answer: [[2, 4]], praise: '집 완성! 안에 빈 곳 2칸이 내 집이에요 🏠' },
+      { size: 5, board: ['BB...', 'B.B..', 'BB...', '.....', '.....'], say: '구석 집 울타리에 구멍이 있어요. 막아서 집을 완성해 봐요!', answer: [[2, 2]], praise: '맞아요! 구석은 적은 돌로 집을 만들어요' }
+    ] },
+    { id: 'score', em: '🧮', title: '끝내기·계가', desc: '집을 세어서 승부를 정해요', tasks: [
+      { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[1, 1]], say: '흑 집을 찾아 눌러 봐요. 흑돌로 둘러싸인 빈 곳이에요!', praise: '흑 집 1칸을 찾았어요!' },
+      { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[4, 1]], say: '이번엔 백 집을 눌러 봐요. 백돌로 둘러싸인 빈 곳이에요.', praise: '백 집도 1칸! 집이 많은 쪽이 이겨요 🧮' },
+      { size: 5, board: ['.....', '.....', '..B..', '.....', '.....'], say: '둘 다 둘 곳이 없으면 번갈아 패스해요. 아래 패스 버튼을 눌러 봐요!', passTask: true, praise: '패스! 둘 다 패스하면 집을 세어요(계가)' }
+    ] }
+  ];
+
+  /* ═══════════════ 화면 로직 ═══════════════ */
+  var App = window.App, SD = App.SD, U = window.Util;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  if (!SD.badukLearn || typeof SD.badukLearn !== 'object') SD.badukLearn = {};
+  if (!SD.badukWins || typeof SD.badukWins !== 'object') SD.badukWins = {};
+  ['badukGames', 'badukDuo', 'badukAiWins'].forEach(function (k) { if (typeof SD[k] !== 'number') SD[k] = 0; });
+  if (typeof SD.badukLevel !== 'number') SD.badukLevel = 0;
+
+  var CHARS = ['🐣', '🐰', '🦊', '🐼', '🦁', '🐸', '🦄', '🐯'];
+  var S = {
+    view: 'menu',            /* menu | learn | setup-ai | setup-duo | play | lesson */
+    mode: 'ai',              /* ai | duo */
+    level: Math.min(SD.badukLevel || 0, LEVELS.length - 1),
+    size: 9, myColor: BLACK, handicap: 0,
+    duoSize: 9, duoHandicap: 0, duoChars: [0, 1],
+    game: null, undoStack: [], busy: false, over: false, result: null,
+    hint: null, preview: null, confirmAction: '', showTerritory: false,
+    lesson: null, task: 0, wrong: 0, lessonState: null, lessonDone: false, tapFound: {}
+  };
+  var aiTimer = null, animStart = 0, animCell = -1, rafId = 0;
+
+  function save() { App.writeSave(); }
+  function stoneSound(capture) {
+    if (U.tone) { U.tone(capture ? 520 : 190, 0, 0.07, 'triangle', 0.16); if (capture) U.tone(880, 0.07, 0.12, 'sine', 0.12); }
+  }
+  function names() {
+    if (S.mode === 'duo') return { 1: CHARS[S.duoChars[0]] + ' 흑', 2: CHARS[S.duoChars[1]] + ' 백' };
+    var lv = LEVELS[S.level];
+    var me = '나', ai = lv.em + ' ' + lv.kyu + '급 ' + lv.name;
+    return S.myColor === BLACK ? { 1: me + '(흑)', 2: ai + '(백)' } : { 1: ai + '(흑)', 2: me + '(백)' };
+  }
+  function isAiTurn() { return S.mode === 'ai' && S.game && !S.over && S.game.turn !== S.myColor; }
+
+  /* ── 진입/메뉴 ─────────────────────────────────── */
+  function open() { S.view = 'menu'; App.show('baduk'); render(); }
+  function back() {
+    if (S.view === 'play' || S.view === 'lesson' || S.view.indexOf('setup') === 0 || S.view === 'learn') { S.view = 'menu'; stopAi(); render(); }
+    else App.home();
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } S.busy = false; }
+  function learnDoneCount() { return LESSONS.filter(function (l) { return SD.badukLearn[l.id]; }).length; }
+
+  function render() {
+    var body = $('bd-body');
+    if (!body) return;
+    $('bd-title').textContent = S.view === 'menu' ? '⚫⚪ 바둑 놀이'
+      : S.view === 'learn' ? '🌱 바둑 배우기'
+      : S.view === 'lesson' ? LESSONS[S.lesson].em + ' ' + LESSONS[S.lesson].title
+      : S.view === 'setup-ai' ? '🤖 급수별 AI 대전'
+      : S.view === 'setup-duo' ? '🤝 함께하기 바둑'
+      : (S.mode === 'ai' ? '🤖 ' + LEVELS[S.level].kyu + '급 ' + LEVELS[S.level].name + '와 대결' : '🤝 둘이 바둑');
+    if (S.view === 'menu') body.innerHTML = menuHtml();
+    else if (S.view === 'learn') body.innerHTML = learnHtml();
+    else if (S.view === 'setup-ai') body.innerHTML = setupAiHtml();
+    else if (S.view === 'setup-duo') body.innerHTML = setupDuoHtml();
+    else if (S.view === 'lesson') { body.innerHTML = lessonHtml(); drawBoard(); }
+    else if (S.view === 'play') { body.innerHTML = playHtml(); drawBoard(); }
+  }
+  function menuHtml() {
+    var lv = LEVELS[S.level];
+    return '<div class="bd-menu">' +
+      '<div class="bd-hero"><span class="bd-hero-stones"><i class="bd-stone-b"></i><i class="bd-stone-w"></i></span>' +
+      '<div><div class="bd-hero-t">집을 많이 만들면 이겨요!</div><div class="bd-hero-s">배운 단계 ' + learnDoneCount() + '/' + LESSONS.length +
+      ' · AI 대결 ' + SD.badukGames + '판 · 이긴 판 ' + SD.badukAiWins + '판</div></div></div>' +
+      '<button class="bd-pick learn" onclick="Baduk.goLearn()"><span class="bd-pick-em">🌱</span><span class="bd-pick-main">' +
+      '<span class="bd-pick-t">처음부터 배우기</span><span class="bd-pick-d">돌 놓기부터 집 세기까지, 눌러 보면서 배워요</span></span>' +
+      '<span class="bd-pick-badge">' + learnDoneCount() + '/' + LESSONS.length + ' 완료</span></button>' +
+      '<button class="bd-pick ai" onclick="Baduk.goSetupAi()"><span class="bd-pick-em">🤖</span><span class="bd-pick-main">' +
+      '<span class="bd-pick-t">급수별 AI 대전</span><span class="bd-pick-d">30급 새싹부터 3급 바둑왕까지 단계별로 도전!</span></span>' +
+      '<span class="bd-pick-badge">지금 ' + lv.kyu + '급</span></button>' +
+      '<button class="bd-pick duo" onclick="Baduk.goSetupDuo()"><span class="bd-pick-em">🤝</span><span class="bd-pick-main">' +
+      '<span class="bd-pick-t">함께하기</span><span class="bd-pick-d">폰 하나로 둘이 번갈아 둬요 · 아빠랑 같이!</span></span>' +
+      '<span class="bd-pick-badge">' + SD.badukDuo + '판</span></button>' +
+      '<div class="bd-tip">💡 처음이라면 <b>배우기</b>부터! 다 배우면 30급 새싹과 대결해 봐요.</div></div>';
+  }
+  function learnHtml() {
+    var rows = LESSONS.map(function (l, i) {
+      var stars = SD.badukLearn[l.id] || 0;
+      var locked = i > 0 && !SD.badukLearn[LESSONS[i - 1].id] && !stars;
+      return '<button class="bd-lesson' + (locked ? ' locked' : '') + '" onclick="Baduk.startLesson(' + i + ')">' +
+        '<span class="bd-lesson-em">' + l.em + '</span><span class="bd-pick-main">' +
+        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + l.title + '</span>' +
+        '<span class="bd-pick-d">' + l.desc + (locked ? ' · 앞 단계를 먼저 해 봐요' : '') + '</span></span>' +
+        '<span class="bd-lesson-stars">' + (stars ? '⭐'.repeat(stars) : (locked ? '🔒' : '▶')) + '</span></button>';
+    }).join('');
+    return '<div class="bd-menu"><div class="bd-tip">순서대로 한 단계씩! 틀려도 괜찮아요, 다시 눌러 보면 돼요 😊</div>' + rows + '</div>';
+  }
+  function chipRow(label, items, cur, fn) {
+    return '<div class="bd-set-label">' + label + '</div><div class="bd-chips">' + items.map(function (it) {
+      return '<button class="bd-chip' + (it.v === cur ? ' sel' : '') + '" onclick="Baduk.' + fn + '(' + (typeof it.v === 'string' ? "'" + it.v + "'" : it.v) + ')">' + it.t + '</button>';
+    }).join('') + '</div>';
+  }
+  function setupAiHtml() {
+    var levels = LEVELS.map(function (l, i) {
+      var wins = SD.badukWins[l.kyu] || 0;
+      return '<button class="bd-level' + (i === S.level ? ' sel' : '') + '" onclick="Baduk.pickLevel(' + i + ')">' +
+        '<span class="bd-level-em">' + l.em + '</span><span class="bd-level-kyu">' + l.kyu + '급</span>' +
+        '<span class="bd-level-name">' + l.name + '</span><span class="bd-level-desc">' + l.desc + ' · ' + l.size + '줄</span>' +
+        (wins ? '<span class="bd-level-win">🏆 ' + wins + '승</span>' : '') + '</button>';
+    }).join('');
+    return '<div class="bd-setup"><div class="bd-set-label">🤖 상대 급수를 골라요 (숫자가 작을수록 강해요)</div>' +
+      '<div class="bd-levels">' + levels + '</div>' +
+      chipRow('바둑판 크기', [{ v: 9, t: '9줄 · 작아요' }, { v: 13, t: '13줄 · 보통' }, { v: 19, t: '19줄 · 커요' }], S.size, 'pickSize') +
+      chipRow('내 돌 색', [{ v: 1, t: '⚫ 흑 · 먼저 둬요' }, { v: 2, t: '⚪ 백 · 나중에 둬요' }], S.myColor, 'pickColor') +
+      chipRow('접바둑 (흑돌을 미리 놓아요)', [{ v: 0, t: '없음' }, { v: 2, t: '2점' }, { v: 3, t: '3점' }, { v: 4, t: '4점' }, { v: 5, t: '5점' }, { v: 9, t: '9점' }], S.handicap, 'pickHandicap') +
+      (S.handicap >= 2 ? '<div class="bd-tip">접바둑이면 백이 먼저 두고, 덤은 0.5집이에요.</div>' : '<div class="bd-tip">덤 6.5집: 나중에 두는 백에게 주는 보너스예요.</div>') +
+      '<button class="gbtn gpk bd-start" onclick="Baduk.startAi()">대결 시작! ⚫⚪</button></div>';
+  }
+  function setupDuoHtml() {
+    function charRow(side) {
+      return '<div class="bd-set-label">' + (side === 0 ? '⚫ 흑 친구' : '⚪ 백 친구') + '</div><div class="bd-chips">' +
+        CHARS.map(function (c, i) {
+          return '<button class="bd-chip bd-char' + (S.duoChars[side] === i ? ' sel' : '') + '" onclick="Baduk.pickChar(' + side + ',' + i + ')">' + c + '</button>';
+        }).join('') + '</div>';
+    }
+    return '<div class="bd-setup">' + charRow(0) + charRow(1) +
+      chipRow('바둑판 크기', [{ v: 9, t: '9줄 · 작아요' }, { v: 13, t: '13줄 · 보통' }, { v: 19, t: '19줄 · 커요' }], S.duoSize, 'pickDuoSize') +
+      chipRow('접바둑 (흑돌 미리 놓기)', [{ v: 0, t: '없음' }, { v: 2, t: '2점' }, { v: 3, t: '3점' }, { v: 4, t: '4점' }, { v: 5, t: '5점' }, { v: 9, t: '9점' }], S.duoHandicap, 'pickDuoHandicap') +
+      '<div class="bd-tip">폰을 가운데 놓고 번갈아 눌러요. 무르기·힌트도 있어요!</div>' +
+      '<button class="gbtn gpk bd-start" onclick="Baduk.startDuo()">함께 시작! 🤝</button></div>';
+  }
+
+  /* ── 배우기 ────────────────────────────────────── */
+  function taskState(task) {
+    var st = createGame(task.size, { komi: 6.5 });
+    task.board.forEach(function (row, y) {
+      row.split('').forEach(function (ch, x) {
+        if (ch === 'B') st.board[idx(task.size, x, y)] = BLACK;
+        if (ch === 'W') st.board[idx(task.size, x, y)] = WHITE;
+      });
+    });
+    st.turn = task.turn || BLACK;
+    st.history = [boardKey(st.board, st.turn)];
+    return st;
+  }
+  function startLesson(i) {
+    S.lesson = i; S.task = 0; S.wrong = 0; S.lessonDone = false; S.lessonBusy = false; S.lessonMsg = null;
+    S.lessonState = taskState(LESSONS[i].tasks[0]);
+    S.tapFound = {}; S.view = 'lesson'; S.hint = null; S.preview = null;
+    render();
+  }
+  function lessonHtml() {
+    var l = LESSONS[S.lesson], t = l.tasks[S.task];
+    var dots = l.tasks.map(function (_, i) {
+      return '<i class="' + (i < S.task || S.lessonDone ? 'done' : i === S.task ? 'cur' : '') + '"></i>';
+    }).join('');
+    return '<div class="bd-play">' +
+      '<div class="bd-say"><span>' + esc(S.lessonMsg || t.say) + '</span>' +
+      '<button class="bd-say-btn" onclick="Baduk.speakSay()" aria-label="설명 듣기">🔊</button></div>' +
+      '<div class="bd-dots">' + dots + '</div>' +
+      '<div class="bd-board-wrap"><canvas id="bd-canvas" class="bd-canvas" onclick="Baduk.tap(event)"></canvas></div>' +
+      '<div class="bd-controls">' +
+      (t.passTask && !S.lessonDone ? '<button class="gbtn gg" onclick="Baduk.lessonPass()">✋ 패스</button>' : '') +
+      '<button class="gbtn gb" onclick="Baduk.lessonHint()">💡 힌트</button>' +
+      '<button class="gbtn go" onclick="Baduk.startLesson(' + S.lesson + ')">🔄 처음부터</button>' +
+      (S.lessonDone ? (S.lesson + 1 < LESSONS.length
+        ? '<button class="gbtn gpk" onclick="Baduk.startLesson(' + (S.lesson + 1) + ')">다음 단계 ▶</button>'
+        : '<button class="gbtn gpk" onclick="Baduk.goSetupAi()">30급 도전! 🤖</button>') : '') +
+      '</div></div>';
+  }
+  function speakSay() {
+    var t = LESSONS[S.lesson].tasks[S.task];
+    if (App.speak) App.speak(S.lessonMsg || t.say);
+  }
+  function lessonHint() {
+    var t = LESSONS[S.lesson].tasks[S.task];
+    var target = t.answer && t.answer[0] || t.tap && t.tap[0] || t.mark && t.mark[0];
+    if (target) { S.hint = target; drawBoard(); }
+    else { S.lessonMsg = t.any ? '빈 곳 아무 데나 눌러 봐요!' : '반짝이는 곳을 잘 봐요!'; render(); }
+    U.beep('ok');
+  }
+  function lessonPass() {
+    var t = LESSONS[S.lesson].tasks[S.task];
+    if (!t.passTask || S.lessonDone) return;
+    lessonCorrect(t);
+  }
+  function lessonCorrect(t) {
+    S.lessonBusy = true;
+    stoneSound(false); U.beep('ok');
+    S.hint = null;
+    var l = LESSONS[S.lesson];
+    if (S.task + 1 < l.tasks.length) {
+      S.lessonMsg = t.praise;
+      render();
+      setTimeout(function () {
+        if (S.view !== 'lesson') return;
+        S.task++; S.lessonMsg = null; S.tapFound = {}; S.lessonBusy = false;
+        S.lessonState = taskState(l.tasks[S.task]);
+        render();
+      }, 1400);
+    } else {
+      S.lessonDone = true;
+      var stars = S.wrong === 0 ? 3 : S.wrong <= 2 ? 2 : 1;
+      var first = !SD.badukLearn[l.id];
+      if (stars > (SD.badukLearn[l.id] || 0)) SD.badukLearn[l.id] = stars;
+      save();
+      S.lessonMsg = t.praise + ' ' + '⭐'.repeat(stars) + ' ' + l.title + ' 완료!';
+      render();
+      if (window.Mission) window.Mission.add('baduk');
+      if (first) App.earnReward(l.em, l.title + ' 단계를 배웠어요!');
+      else App.showTip(l.em, l.title + ' 복습 완료! 잘했어요');
+    }
+  }
+  function lessonTap(x, y) {
+    if (S.lessonDone || S.lessonBusy) return;
+    var t = LESSONS[S.lesson].tasks[S.task], st = S.lessonState;
+    if (t.passTask) { S.lessonMsg = '아래 ✋ 패스 버튼을 눌러 봐요!'; render(); return; }
+    if (t.tap) {
+      var hit = t.tap.some(function (p) { return p[0] === x && p[1] === y; });
+      if (hit) { S.tapFound[x + ',' + y] = true; lessonCorrect(t); }
+      else lessonWrong('여기는 집이 아니에요. 돌로 둘러싸인 빈 곳을 찾아 봐요!');
+      return;
+    }
+    if (st.board[idx(st.size, x, y)] !== EMPTY) { lessonWrong('거긴 이미 돌이 있어요. 빈 곳을 눌러 봐요!'); return; }
+    if (t.forbid && t.forbid.some(function (p) { return p[0] === x && p[1] === y; })) {
+      lessonWrong('패! 방금 잡힌 자리는 바로 되잡을 수 없어요. 다른 곳에 둬 봐요.'); return;
+    }
+    var ok = t.any || (t.answer || []).some(function (p) { return p[0] === x && p[1] === y; });
+    if (!ok) { lessonWrong('아쉬워요! 설명을 다시 읽고 눌러 봐요. 💡 힌트도 있어요.'); return; }
+    var r = play(st, st.turn, x, y);
+    if (!r.state) { lessonWrong(r.error === 'suicide' ? '거긴 숨구멍이 없어서 놓을 수 없어요!' : '거긴 놓을 수 없어요. 다른 곳을 눌러 봐요!'); return; }
+    S.lessonState = r.state;
+    animCell = idx(st.size, x, y); animStart = Date.now();
+    lessonCorrect(t);
+  }
+  function lessonWrong(msg) {
+    S.wrong++; U.beep('ng'); S.lessonMsg = msg; render();
+  }
+
+  /* ── 대국 ──────────────────────────────────────── */
+  function startAi() {
+    S.mode = 'ai'; SD.badukLevel = S.level; save();
+    newGame(S.size, S.handicap);
+  }
+  function startDuo() { S.mode = 'duo'; newGame(S.duoSize, S.duoHandicap); }
+  function newGame(size, handicap) {
+    stopAi();
+    S.game = createGame(size, { handicap: handicap });
+    S.undoStack = []; S.over = false; S.result = null; S.hint = null; S.preview = null;
+    S.confirmAction = ''; S.showTerritory = false; S.view = 'play';
+    S.msg = handicap >= 2 ? '접바둑 ' + handicap + '점! 백부터 둬요.' : '흑부터 둬요. 집을 많이 만들어 봐요!';
+    render();
+    maybeAi();
+  }
+  function playHtml() {
+    var g = S.game, nm = names();
+    var turnTxt = S.over ? '대국이 끝났어요' : (isAiTurn() ? '🤖 상대가 생각 중…' : nm[g.turn] + ' 차례!');
+    var hintBtn = (S.mode === 'duo' || LEVELS[S.level].hint) && !S.over;
+    var moves = g.moves.map(function (m, i) {
+      return (i + 1) + '.' + (m.color === BLACK ? '⚫' : '⚪') + (m.pass ? '패스' : m.resign ? '기권' : coordName(g.size, m.x, m.y));
+    }).join('  ');
+    return '<div class="bd-play">' +
+      '<div class="bd-status">' +
+      '<span class="bd-player' + (!S.over && g.turn === BLACK ? ' turn' : '') + '"><i class="bd-stone-b sm"></i>' + esc(nm[1]) + '<b>잡음 ' + g.captures[1] + '</b></span>' +
+      '<span class="bd-turn">' + esc(turnTxt) + '</span>' +
+      '<span class="bd-player' + (!S.over && g.turn === WHITE ? ' turn' : '') + '"><i class="bd-stone-w sm"></i>' + esc(nm[2]) + '<b>잡음 ' + g.captures[2] + '</b></span></div>' +
+      '<div class="bd-msg" id="bd-msg">' + esc(S.msg || '') + '</div>' +
+      '<div class="bd-board-wrap"><canvas id="bd-canvas" class="bd-canvas" onclick="Baduk.tap(event)"></canvas>' +
+      (S.result ? resultHtml() : '') + '</div>' +
+      '<div class="bd-controls">' +
+      (S.over
+        ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button><button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
+        : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled') + '>↩ 무르기</button>' +
+          (hintBtn ? '<button class="gbtn gyd" onclick="Baduk.showHint()" ' + (S.busy ? 'disabled' : '') + '>💡 힌트</button>' : '') +
+          '<button class="gbtn gg" onclick="Baduk.doPass()" ' + (S.busy ? 'disabled' : '') + '>✋ 패스</button>' +
+          '<button class="gbtn go" onclick="Baduk.countScore()">🧮 집 세기</button>' +
+          '<button class="gbtn gr" onclick="Baduk.doResign()">' + (S.confirmAction === 'resign' ? '정말 기권?' : '🏳 기권') + '</button>') +
+      '</div>' +
+      '<div class="bd-moves" id="bd-moves">' + (moves || '아직 둔 수가 없어요') + '</div></div>';
+  }
+  function resultHtml() {
+    var r = S.result, nm = names();
+    var title, sub;
+    if (r.resigned) {
+      title = nm[opp(r.resigned)] + ' 승리!';
+      sub = nm[r.resigned] + '이(가) 기권했어요. 다음 판엔 더 잘할 수 있어요!';
+    } else {
+      title = nm[r.winner] + ' 승리! 🎉';
+      sub = '⚫ 흑 집 ' + r.blackTerritory + ' + 잡은 돌 ' + r.blackCaptures + ' = ' + r.black + '집<br>' +
+        '⚪ 백 집 ' + r.whiteTerritory + ' + 잡은 돌 ' + r.whiteCaptures + ' + 덤 ' + r.komi + ' = ' + r.white + '집<br>' +
+        Math.abs(r.diff).toFixed(1).replace('.0', '') + '집 차이로 이겼어요!';
+    }
+    return '<div class="bd-result"><div class="bd-result-card"><div class="bd-result-t">' + esc(title) + '</div>' +
+      '<div class="bd-result-s">' + sub + '</div><div class="bd-result-praise">둘 다 최고예요! 👏</div></div></div>';
+  }
+  function rematch() { if (S.mode === 'ai') startAi(); else startDuo(); }
+  function refreshPlay() { render(); var mv = $('bd-moves'); if (mv) mv.scrollLeft = mv.scrollWidth; }
+
+  function applyMove(color, x, y) {
+    var r = play(S.game, color, x, y);
+    if (!r.state) return r;
+    S.undoStack.push(S.game);
+    S.game = r.state; S.hint = null; S.preview = null; S.confirmAction = '';
+    animCell = idx(S.game.size, x, y); animStart = Date.now();
+    stoneSound(r.captured.length > 0);
+    if (r.captured.length) S.msg = names()[color] + '이(가) 돌 ' + r.captured.length + '개를 잡았어요! 🎯';
+    else S.msg = atariWarning() || '';
+    return r;
+  }
+  function atariWarning() {
+    if (S.mode !== 'ai' || S.game.turn !== S.myColor) return '';
+    var g = S.game, seen = {}, danger = 0;
+    for (var i = 0; i < g.size * g.size; i++) {
+      if (g.board[i] === S.myColor && !seen[i]) {
+        var grp = groupOf(g.board, g.size, i);
+        grp.stones.forEach(function (s) { seen[s] = true; });
+        if (grp.liberties.length === 1) danger += grp.stones.length;
+      }
+    }
+    return danger ? '⚠️ 내 돌 ' + danger + '개가 위험해요(단수)! 살리거나 잡아 봐요.' : '';
+  }
+  function playTap(x, y) {
+    if (S.over || S.busy || isAiTurn()) return;
+    var g = S.game;
+    if (g.board[idx(g.size, x, y)] !== EMPTY) { S.msg = '거긴 이미 돌이 있어요.'; refreshPlay(); return; }
+    /* 13·19줄은 오터치 방지: 한 번 누르면 미리보기, 같은 곳을 또 누르면 착수 */
+    if (g.size >= 13 && !(S.preview && S.preview[0] === x && S.preview[1] === y)) {
+      S.preview = [x, y]; S.msg = coordName(g.size, x, y) + ' — 한 번 더 누르면 놓아요.'; refreshPlay(); return;
+    }
+    var r = applyMove(g.turn, x, y);
+    if (!r.state) {
+      S.msg = r.error === 'suicide' ? '거긴 숨구멍이 없어서 놓을 수 없어요(자살수)!'
+        : r.error === 'ko' ? '패! 바로 되잡을 수는 없어요. 다른 곳에 먼저 둬 봐요.'
+        : '거긴 놓을 수 없어요.';
+      U.beep('ng'); refreshPlay(); return;
+    }
+    refreshPlay();
+    maybeAi();
+  }
+  function maybeAi() {
+    if (!isAiTurn()) return;
+    S.busy = true; refreshPlay();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (S.view !== 'play' || S.over) { S.busy = false; return; }
+      var lv = LEVELS[S.level], g = S.game;
+      var mv = chooseMove(g, g.turn, lv);
+      S.busy = false;
+      if (!mv) { doPass(true); return; }
+      applyMove(g.turn, mv.x, mv.y);
+      if (!S.msg) S.msg = lv.em + ' 상대가 ' + coordName(g.size, mv.x, mv.y) + '에 뒀어요.';
+      refreshPlay();
+    }, 450 + Math.random() * 500);
+  }
+  function doPass(fromAi) {
+    if (S.over || (S.busy && !fromAi) || (isAiTurn() && !fromAi)) return;
+    var color = S.game.turn;
+    var r = pass(S.game, color);
+    if (!r.state) return;
+    S.undoStack.push(S.game);
+    S.game = r.state; S.hint = null; S.preview = null;
+    S.msg = names()[color] + ' 패스! ' + (S.game.over ? '둘 다 패스해서 집을 세어요.' : '상대 차례예요.');
+    stoneSound(false);
+    if (S.game.over) finishGame();
+    else { refreshPlay(); maybeAi(); }
+  }
+  function doResign() {
+    if (S.over || S.busy || isAiTurn()) return;
+    if (S.confirmAction !== 'resign') { S.confirmAction = 'resign'; S.msg = '정말 기권할까요? 한 번 더 누르면 끝나요.'; refreshPlay(); return; }
+    S.game = resign(S.game, S.game.turn);
+    finishGame();
+  }
+  function undo() {
+    if (S.busy || !S.undoStack.length) return;
+    stopAi();
+    S.game = S.undoStack.pop();
+    if (S.mode === 'ai' && S.game.turn !== S.myColor && S.undoStack.length) S.game = S.undoStack.pop();
+    S.over = false; S.result = null; S.hint = null; S.preview = null;
+    S.msg = '무르기! 다시 생각해 봐요.';
+    refreshPlay();
+    maybeAi();
+  }
+  function showHint() {
+    if (S.over || S.busy || isAiTurn()) return;
+    var base = LEVELS[7];
+    var lv = { kyu: base.kyu, blunder: 0, topN: 1, reply: 1 };
+    var mv = chooseMove(S.game, S.game.turn, lv, function () { return 0.99; });
+    if (!mv) { S.msg = '💡 둘 곳이 마땅치 않아요. 패스해도 좋아요!'; }
+    else { S.hint = [mv.x, mv.y]; S.msg = '💡 반짝이는 곳(' + coordName(S.game.size, mv.x, mv.y) + ')에 둬 봐요!'; }
+    U.beep('ok'); refreshPlay();
+  }
+  function countScore() {
+    if (S.over) return;
+    var r = score(S.game);
+    S.showTerritory = !S.showTerritory;
+    S.msg = '🧮 지금 세면 ⚫ 흑 ' + r.black + '집 · ⚪ 백 ' + r.white + '집 (덤 ' + r.komi + ' 포함)' +
+      (S.showTerritory ? ' · 색 점이 집이에요. 죽은 돌이 있으면 먼저 잡고 패스하세요!' : '');
+    refreshPlay();
+  }
+  function finishGame() {
+    S.over = true; stopAi();
+    var g = S.game;
+    S.result = score(g);
+    S.result.resigned = g.resigned;
+    if (g.resigned) S.result.winner = opp(g.resigned);
+    S.showTerritory = !g.resigned;
+    var nm = names();
+    S.msg = nm[S.result.winner] + ' 승리! 수고했어요 👏';
+    refreshPlay();
+    if (U.doConfetti) U.doConfetti();
+    U.beep('win');
+    if (window.Mission) window.Mission.add('baduk');
+    if (S.mode === 'ai') {
+      SD.badukGames++;
+      if (S.result.winner === S.myColor) {
+        SD.badukAiWins++;
+        var kyu = LEVELS[S.level].kyu, first = !SD.badukWins[kyu];
+        SD.badukWins[kyu] = (SD.badukWins[kyu] || 0) + 1;
+        save();
+        App.earnReward('🏆', kyu + '급 ' + LEVELS[S.level].name + '을(를) 이겼어요!' + (first && S.level + 1 < LEVELS.length ? ' 다음은 ' + LEVELS[S.level + 1].kyu + '급 도전!' : ''));
+      } else {
+        save();
+        App.showTip('💪', '아쉬워요! 힌트를 쓰거나 접바둑으로 다시 도전해 봐요.');
+      }
+    } else {
+      SD.badukDuo++; save();
+      App.earnReward('🤝', '둘이 바둑 한 판 완료! 둘 다 최고예요');
+    }
+  }
+
+  /* ── 바둑판 그리기 ─────────────────────────────── */
+  function currentBoard() {
+    if (S.view === 'lesson') return S.lessonState;
+    return S.game;
+  }
+  function drawBoard() {
+    var cv = $('bd-canvas'), st = currentBoard();
+    if (!cv || !st) return;
+    var size = st.size;
+    var wrap = cv.parentElement;
+    var availW = Math.min(wrap.clientWidth || 360, 540);
+    var px = Math.max(250, availW);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = px * dpr; cv.height = px * dpr;
+    cv.style.width = px + 'px'; cv.style.height = px + 'px';
+    var ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    var pad = px / (size + 1), cell = (px - pad * 2) / (size - 1);
+    cv._geom = { pad: pad, cell: cell, px: px };
+    var grad = ctx.createLinearGradient(0, 0, px, px);
+    grad.addColorStop(0, '#f3cf8e'); grad.addColorStop(1, '#e0aa5e');
+    ctx.fillStyle = grad;
+    roundRect(ctx, 0, 0, px, px, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,55,10,.75)'; ctx.lineWidth = 1;
+    for (var i = 0; i < size; i++) {
+      var p = pad + i * cell;
+      ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(px - pad, p); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, px - pad); ctx.stroke();
+    }
+    /* 화점 */
+    var hoshi = size === 9 ? [2, 4, 6] : size === 13 ? [3, 6, 9] : size === 19 ? [3, 9, 15] : [];
+    ctx.fillStyle = 'rgba(90,55,10,.9)';
+    hoshi.forEach(function (hx) { hoshi.forEach(function (hy) {
+      ctx.beginPath(); ctx.arc(pad + hx * cell, pad + hy * cell, Math.max(2, cell * 0.09), 0, 7); ctx.fill();
+    }); });
+    /* 좌표 */
+    if (size >= 9) {
+      ctx.fillStyle = 'rgba(90,55,10,.65)';
+      ctx.font = Math.max(8, cell * 0.34) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (var c = 0; c < size; c++) {
+        ctx.fillText('ABCDEFGHJKLMNOPQRSTUVWXYZ'[c], pad + c * cell, pad * 0.45);
+        ctx.fillText(String(size - c), pad * 0.45, pad + c * cell);
+      }
+    }
+    /* 집 표시 */
+    if (S.view === 'play' && S.showTerritory && S.game) {
+      var sc = score(S.game);
+      for (var t = 0; t < size * size; t++) {
+        if (!sc.owner[t]) continue;
+        var tx = pad + (t % size) * cell, ty = pad + ((t / size) | 0) * cell;
+        ctx.fillStyle = sc.owner[t] === BLACK ? 'rgba(20,20,30,.75)' : 'rgba(255,255,255,.9)';
+        ctx.fillRect(tx - cell * 0.16, ty - cell * 0.16, cell * 0.32, cell * 0.32);
+      }
+    }
+    /* 레슨 표시점 */
+    if (S.view === 'lesson') {
+      var task = LESSONS[S.lesson].tasks[S.task];
+      (task.mark || []).forEach(function (p) { marker(ctx, pad + p[0] * cell, pad + p[1] * cell, cell, '#e91e63'); });
+      Object.keys(S.tapFound).forEach(function (k) {
+        var p = k.split(',').map(Number);
+        marker(ctx, pad + p[0] * cell, pad + p[1] * cell, cell, '#2e7d32');
+      });
+    }
+    if (S.hint) marker(ctx, pad + S.hint[0] * cell, pad + S.hint[1] * cell, cell, '#e91e63');
+    /* 돌 */
+    var now = Date.now();
+    for (var j = 0; j < size * size; j++) {
+      if (st.board[j] === EMPTY) continue;
+      var x = pad + (j % size) * cell, y = pad + ((j / size) | 0) * cell;
+      var scale = 1;
+      if (j === animCell && now - animStart < 200) scale = 0.6 + 0.4 * ((now - animStart) / 200);
+      stone(ctx, x, y, cell * 0.48 * scale, st.board[j]);
+      if (j === st.lastMove) {
+        ctx.strokeStyle = st.board[j] === BLACK ? '#ffd93d' : '#e91e63';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, cell * 0.3, 0, 7); ctx.stroke();
+      }
+    }
+    if (S.preview && S.view === 'play') {
+      ctx.globalAlpha = 0.55;
+      stone(ctx, pad + S.preview[0] * cell, pad + S.preview[1] * cell, cell * 0.48, S.game.turn);
+      ctx.globalAlpha = 1;
+    }
+    if (animCell >= 0 && now - animStart < 200) {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(drawBoard);
+    }
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function marker(ctx, x, y, cell, color) {
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y, cell * 0.34, 0, 7); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, cell * 0.1, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function stone(ctx, x, y, r, color) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 2;
+    var g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+    if (color === BLACK) { g.addColorStop(0, '#6b7280'); g.addColorStop(0.45, '#23232e'); g.addColorStop(1, '#05050a'); }
+    else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#f1f1ea'); g.addColorStop(1, '#c9c9bd'); }
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  function tap(ev) {
+    var cv = $('bd-canvas'), st = currentBoard();
+    if (!cv || !st || !cv._geom) return;
+    var rect = cv.getBoundingClientRect();
+    var px = (ev.clientX - rect.left) * (cv._geom.px / rect.width);
+    var py = (ev.clientY - rect.top) * (cv._geom.px / rect.height);
+    var x = Math.round((px - cv._geom.pad) / cv._geom.cell);
+    var y = Math.round((py - cv._geom.pad) / cv._geom.cell);
+    if (!inB(st.size, x, y)) return;
+    if (Math.abs(px - (cv._geom.pad + x * cv._geom.cell)) > cv._geom.cell * 0.55) return;
+    if (Math.abs(py - (cv._geom.pad + y * cv._geom.cell)) > cv._geom.cell * 0.55) return;
+    if (S.view === 'lesson') lessonTap(x, y);
+    else if (S.view === 'play') playTap(x, y);
+  }
+  window.addEventListener('resize', function () {
+    if (S.view === 'play' || S.view === 'lesson') drawBoard();
+  });
+
+  App.openBaduk = open;
+  App.onLeave.push(stopAi);
+  window.Baduk = {
+    open: open, back: back,
+    goLearn: function () { S.view = 'learn'; render(); },
+    goSetupAi: function () { S.view = 'setup-ai'; render(); },
+    goSetupDuo: function () { S.view = 'setup-duo'; render(); },
+    pickLevel: function (i) { S.level = i; S.size = LEVELS[i].size; render(); },
+    pickSize: function (v) { S.size = v; render(); },
+    pickColor: function (v) { S.myColor = v; render(); },
+    pickHandicap: function (v) { S.handicap = v; render(); },
+    pickDuoSize: function (v) { S.duoSize = v; render(); },
+    pickDuoHandicap: function (v) { S.duoHandicap = v; render(); },
+    pickChar: function (side, i) { S.duoChars[side] = i; render(); },
+    startLesson: startLesson, lessonHint: lessonHint, lessonPass: lessonPass, speakSay: speakSay,
+    startAi: startAi, startDuo: startDuo, rematch: rematch,
+    tap: tap, undo: undo, showHint: showHint,
+    doPass: function () { doPass(false); }, doResign: doResign, countScore: countScore,
+    _qa: function () {
+      return {
+        view: S.view, mode: S.mode, level: LEVELS[S.level].kyu, over: S.over, busy: S.busy,
+        moveNo: S.game ? S.game.moveNo : 0, turn: S.game ? S.game.turn : 0,
+        captures: S.game ? { black: S.game.captures[1], white: S.game.captures[2] } : null,
+        lesson: S.lesson, task: S.task, learnDone: learnDoneCount(),
+        save: { games: SD.badukGames, wins: SD.badukAiWins, duo: SD.badukDuo }
+      };
+    },
+    _tapCell: function (x, y) { if (S.view === 'lesson') lessonTap(x, y); else playTap(x, y); },
+    _engine: Engine, _lessons: LESSONS, _levels: LEVELS
+  };
+})();
