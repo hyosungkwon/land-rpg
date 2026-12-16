@@ -114,6 +114,7 @@
     }
     var sp = document.getElementById('sp');
     if (sp) sp.classList.add('show');
+    if (window.BackNav) window.BackNav.sync('modal');
     if (confetti) doConfetti();
     beep('win');
   }
@@ -129,6 +130,7 @@
     document.getElementById('lup-msg').textContent = st.msg;
     lupCb = cb || null;
     document.getElementById('lup').classList.add('show');
+    if (window.BackNav) window.BackNav.sync('modal');
     doConfetti();
     beep('win');
   }
@@ -247,6 +249,7 @@
     var el = document.getElementById(id);
     if (el) el.classList.add('active');
     window.scrollTo(0, 0);
+    if (window.BackNav) window.BackNav.sync(id === 'home' ? 'guard' : 'screen');
   }
 
   function stopAll() {
@@ -271,6 +274,7 @@
     for (var j = 0; j < panels.length; j++) panels[j].classList.remove('active');
     var p = document.getElementById('panel-' + name);
     if (p) p.classList.add('active');
+    if (window.BackNav) window.BackNav.sync(name === 'game' ? 'guard' : 'tab');
   }
 
   function closeOverlay() {
@@ -475,6 +479,7 @@
       (!confirmStep ? '<button class="resume-home" data-act="home">🏠 홈으로 (저장된 판은 그대로 둬요)</button>' : '') +
       '</div>';
     document.body.appendChild(wrap);
+    if (window.BackNav) window.BackNav.sync('modal');
     wrap.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!btn) return;
