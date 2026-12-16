@@ -11,7 +11,7 @@ window.__errs = [];
 addEventListener('error', function (e) { try { window.__errs.push(String(e.message || 'error')); } catch (_) {} });
 addEventListener('unhandledrejection', function (e) { try { window.__errs.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); } catch (_) {} });
 </script>
-<link rel="stylesheet" href="style.css?v=700855ef">
+<link rel="stylesheet" href="style.css?v=4126b687">
 </head>
 <body>
 
@@ -174,6 +174,22 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
       <button class="game-card gc-mole" onclick="App.openMole()" aria-label="두더지 잡기 열기">
         <span class="gc-icon">🔨</span><span class="gc-title">두더지 잡기</span>
         <span class="gc-desc">쏙 나오는 두더지 콕!</span><span class="gc-badge">3난이도</span>
+      </button>
+      <button class="game-card gc-blocks" onclick="App.openBlocks()" aria-label="블록 쌓기 열기">
+        <span class="gc-icon">🧱</span><span class="gc-title">블록 쌓기</span>
+        <span class="gc-desc">블록을 쌓아 한 줄을 지워요</span><span class="gc-badge">이어하기 가능</span>
+      </button>
+      <button class="game-card gc-car" onclick="App.openCar()" aria-label="자동차 피하기 열기">
+        <span class="gc-icon">🚗</span><span class="gc-title">자동차 피하기</span>
+        <span class="gc-desc">다른 차를 피하고 별 모으기</span><span class="gc-badge">3난이도</span>
+      </button>
+      <button class="game-card gc-numtap" onclick="App.openNumtap()" aria-label="순서대로 숫자 누르기 열기">
+        <span class="gc-icon">🔢</span><span class="gc-title">순서대로 숫자 누르기</span>
+        <span class="gc-desc">1부터 차례로 콕콕 눌러요</span><span class="gc-badge">9·16·25개</span>
+      </button>
+      <button class="game-card gc-shadow" onclick="App.openShadow()" aria-label="그림자 맞추기 열기">
+        <span class="gc-icon">🐾</span><span class="gc-title">그림자 맞추기</span>
+        <span class="gc-desc">그림자 보고 동물 맞히기</span><span class="gc-badge">10문제·3난이도</span>
       </button>
     </div>
   </div>
@@ -1314,13 +1330,13 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 <script src="js/core.js?v=9b29f62e"></script>
 <script src="js/draw.js?v=b2aa3181"></script>
 <script src="js/puzzle.js?v=31a5ec88"></script>
-<script src="js/fun.js?v=096c8d2e"></script>
+<script src="js/fun.js?v=0e88ea87"></script>
 <script src="js/music.js?v=5583be97"></script>
 <script src="js/art.js?v=ba39b74a"></script>
 <script src="js/learn.js?v=1ea1f4e9"></script>
 <script src="js/fishing.js?v=21358929"></script>
 <script src="js/pet.js?v=ef859fc2"></script>
-<script src="js/mission.js?v=f4eff791"></script>
+<script src="js/mission.js?v=ea4dd557"></script>
 <script src="js/life.js?v=ae7d7e69"></script>
 <script src="js/exhibit.js?v=83f0bcb0"></script>
 <script src="js/parent.js?v=6499d582"></script>
@@ -1329,6 +1345,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 <script src="js/merge.js?v=43cf5e8d"></script>
 <script src="js/math.js?v=f924ab86"></script>
 <script src="js/arcade.js?v=85cc629b"></script>
+<script src="js/arcade2.js?v=45a4d5ef"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });

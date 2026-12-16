@@ -1841,3 +1841,10 @@ body.resting{overflow:hidden;}
 .pcell.p-pop{animation:cpop .4s ease;}
 .p-spark{position:absolute;pointer-events:none;font-size:16px;z-index:4;
   animation:starFly .72s ease-out forwards;transform:translate(-50%,-50%);}
+
+/* ═══ 심플 게임 4종 추가: 블록 쌓기·자동차 피하기·숫자 누르기·그림자 맞추기 ═══
+   화면은 기존 아케이드 셸(#arcade·arc-*)을 그대로 쓰고 카드 색만 더한다. */
+.gc-blocks{background:linear-gradient(135deg,#7e57c2,#311b92);}
+.gc-car{background:linear-gradient(135deg,#ef5350,#8e24aa);}
+.gc-numtap{background:linear-gradient(135deg,#26a69a,#00695c);}
+.gc-shadow{background:linear-gradient(135deg,#5e35b1,#283593);}

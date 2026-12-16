@@ -50,6 +50,10 @@
     { id: 'catch', cat: 'play', em: '🧺', title: '과일 받기 120점 넘기기', need: 1, open: 'openCatch' },
     { id: 'jump', cat: 'play', em: '🦖', title: '점프 달리기 250m 가기', need: 1, open: 'openJump' },
     { id: 'mole', cat: 'play', em: '🔨', title: '두더지 잡기 120점 넘기기', need: 1, open: 'openMole' },
+    { id: 'blocks', cat: 'play', em: '🧱', title: '블록 쌓기 300점 넘기기', need: 1, open: 'openBlocks' },
+    { id: 'car', cat: 'play', em: '🚗', title: '자동차 피하기 200점 넘기기', need: 1, open: 'openCar' },
+    { id: 'numtap', cat: 'play', em: '🔢', title: '순서대로 숫자 누르기 1판 깨기', need: 1, open: 'openNumtap' },
+    { id: 'shadow', cat: 'play', em: '🐾', title: '그림자 맞추기 8개 맞히기', need: 1, open: 'openShadow' },
     /* 교감 */
     { id: 'feed', cat: 'care', em: '🍎', title: '친구에게 간식 1번 주기', need: 1, open: 'feed' }
   ];
