@@ -835,6 +835,37 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 @keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 @keyframes toastOut { to { opacity: 0; transform: translateY(6px); } }
 
+/* 안드로이드 뒤로가기 종료 안내 토스트 — 하단 탭 위 고정, 터치 통과, 2초 자동 소멸 */
+.back-exit-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + var(--tab-h) + 12px);
+  transform: translateX(-50%);
+  z-index: 120;
+  pointer-events: none;
+  max-width: min(88vw, 360px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--card-2, rgba(22, 32, 51, 0.94));
+  border: 1px solid var(--line-2, rgba(255, 255, 255, 0.14));
+  color: var(--txt, #e8eefb);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  animation: backToastIn 0.16s ease, backToastOut 0.25s ease 1.75s forwards;
+}
+@keyframes backToastIn {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes backToastOut {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, 6px); }
+}
+
 /* 모달 */
 .modal-root {
   position: fixed;

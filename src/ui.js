@@ -454,6 +454,7 @@ export class UI {
     [...this.el.tabbar.querySelectorAll('.tab')].forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     this.el.panel.scrollTop = 0;
     this.render();
+    if (this.app.backNav) this.app.backNav.sync();
   }
 
   /** 사냥 탭 서브 탭 전환 — 저장 데이터는 건드리지 않고 세션에서만 기억한다 */
@@ -462,6 +463,7 @@ export class UI {
     this.huntSub = ok.includes(sub) ? sub : 'battle';
     this.el.panel.scrollTop = 0;
     this.render();
+    if (this.app.backNav) this.app.backNav.sync();
   }
 
   /** 장비 인벤토리 필터(전체/무기/갑옷/투구/반지/아뮬렛) — 세션 UI 상태 */
@@ -567,6 +569,7 @@ export class UI {
     }
     this.el.panel.scrollTop = 0;
     this.render();
+    if (this.app.backNav) this.app.backNav.sync('tab');
     const card = document.getElementById('todoHubCard');
     if (card) {
       card.classList.add('todo-flash');
@@ -1050,7 +1053,12 @@ export class UI {
     while (this.el.toastRoot.children.length > 4) this.el.toastRoot.firstChild.remove();
   }
 
+  isModalOpen() {
+    return !!(this.el.modalRoot && !this.el.modalRoot.classList.contains('hidden'));
+  }
+
   modal({ title, sub = '', body = '', actions = [], dismissible = true }) {
+    const wasOpen = this.isModalOpen();
     this.el.modalCard.innerHTML = `
       <h3>${title}</h3>
       ${sub ? `<div class="sub">${sub}</div>` : ''}
@@ -1074,11 +1082,14 @@ export class UI {
       });
     });
     this._dismissible = dismissible;
+    if (!wasOpen && this.app.backNav) this.app.backNav.sync('modal');
   }
 
   closeModal() {
+    const wasOpen = this.isModalOpen();
     this.el.modalRoot.classList.add('hidden');
     this.el.modalCard.innerHTML = '';
+    if (wasOpen && this.app.backNav) this.app.backNav.sync();
   }
 
   /** 📜 전투 기록 — 사냥 화면 공간을 아끼려고 모달로 띄운다 */

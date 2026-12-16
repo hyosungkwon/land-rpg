@@ -65,6 +65,7 @@ import {
 import { AUCTION, auctionStatus, bidQuote, applyAuctionBid } from './src/auction.js';
 import { Renderer } from './src/render.js';
 import { UI } from './src/ui.js';
+import { BackNav } from './src/back-nav.js';
 import { GameSound } from './src/sound.js';
 import {
   PET_SPRITES, PET_EVO_SPRITES, DUNGEON, petDef, syncPets as syncPetUnlocks, equipPet, equipSubPet as equipSubPetState, upgradePet,
@@ -155,6 +156,7 @@ class App {
     this._lastSleepFrame = 0;
     this.renderer.onLoot = (kind) => this.sound.coin(kind);
     this.ui = new UI(this);
+    this.backNav = new BackNav(this);
     this.actions = this.makeActions();
     this.lastTs = 0;
     this.lastSave = 0;
@@ -230,6 +232,7 @@ class App {
       if (tabParam && ['hunt', 'gear', 'land', 'settings'].includes(tabParam)) this.ui.setTab(tabParam);
     } catch (e) { /* ignore */ }
     this.ui.refreshLive(Date.now());
+    this.backNav.init();
     requestAnimationFrame((ts) => this.loop(ts));
     setTimeout(() => this.ui.hideBoot(), 160);
 
@@ -298,6 +301,7 @@ class App {
       this.ui.render();
       this.ui.refreshLive(Date.now());
     }
+    if (this.backNav) this.backNav.sync(next ? 'modal' : undefined);
   }
 
   refreshSleepOverlay(now) {
