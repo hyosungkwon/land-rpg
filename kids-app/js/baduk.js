@@ -1,7 +1,8 @@
 /* kids-app/js/baduk.js — ⚫⚪ 바둑 놀이 (5단계)
    ① 🌱 배우기: 돌 놓기 → 활로 → 따내기 → 살리기 → 패 → 집 → 계가, 단계별 직접 눌러보기
    ② 🤖 급수별 AI 대전: 30급 새싹부터 3급 바둑왕 도전까지, 9·13·19줄 · 접바둑 · 힌트
-   ③ 🤝 함께하기: 폰 하나로 둘이 번갈아 두기(캐릭터 선택 · 무르기 · 기권 · 계가)
+   ③ 🧩 바둑 문제: 따내기·단수·살리기·집/눈 문제 4단계 24문제(정답 수순 1~2수, 별·진행도 저장)
+   ④ 🤝 함께하기: 폰 하나로 둘이 번갈아 두기(캐릭터 선택 · 무르기 · 기권 · 계가)
    규칙: 따내기 · 자살수 금지 · 패(슈퍼패) · 패스 · 종국 계가(집+따낸 돌, 덤 포함) 정식 구현.
    AI는 외부 엔진 없이 휴리스틱(따내기/단수 방어/활로/영향력) + 급수별 실수율로 동작한다.
    저장: kidsapp4 에 baduk* 필드만 더한다 → 예전 세이브와 그대로 호환. 백엔드 없음(온라인 대전 없음). */
@@ -407,6 +408,43 @@
     ] }
   ];
 
+  /* ═══════════════ 🧩 바둑 문제 데이터 (9단계) ═══════════════ */
+  /* seq: 흑(아이)·백(상대) 순으로 번갈아 두는 정답 수순. alts: 첫 수 다른 정답. goal: capture/atari/save/connect/eye/house/point */
+  var PROBLEMS = [
+    { id: "prob-capture", em: "🎯", title: "따내기 문제", desc: "한 수로 백돌을 잡아요", problems: [
+      { size: 5, board: [".....", "..B..", ".BWB.", ".....", "....."], say: "백돌 숨구멍이 하나 남았어요. 막아서 잡아 봐요!", seq: [[2, 3]], goal: "capture", hint: "백돌 아래쪽 빈 곳을 봐요.", praise: "잡았다! 따내기 성공 🎯" },
+      { size: 5, board: ["WB...", ".....", ".....", ".....", "....."], say: "구석 백돌을 잡아 봐요. 숨구멍이 하나 남았어요!", seq: [[0, 1]], goal: "capture", hint: "구석 돌은 숨구멍이 2개뿐이에요.", praise: "구석 돌 잡기 성공! 🎉" },
+      { size: 5, board: [".....", "..BB.", ".BWW.", "..BB.", "....."], say: "백돌 두 개가 한 몸이에요. 마지막 숨구멍을 막아요!", seq: [[4, 2]], goal: "capture", hint: "백돌 오른쪽 끝을 봐요.", praise: "두 개를 한 번에 잡았어요! ⭐" },
+      { size: 5, board: [".BWB.", ".....", ".....", ".....", "....."], say: "가장자리 백돌을 잡아 봐요!", seq: [[2, 1]], goal: "capture", hint: "백돌 바로 아래가 마지막 숨구멍이에요.", praise: "가장자리 돌도 잡았어요! 🎯" },
+      { size: 5, board: [".....", ".BBB.", ".BWWB", "..B..", "....."], say: "백돌 두 개의 마지막 숨구멍을 찾아 잡아요!", seq: [[3, 3]], goal: "capture", hint: "아래쪽에서 막히지 않은 곳이 하나 있어요.", praise: "숨구멍을 정확히 찾았어요! 🎉" },
+      { size: 5, board: ["..B..", ".BWB.", ".BWB.", ".....", "....."], say: "세로로 붙은 백돌 두 개를 잡아 봐요!", seq: [[2, 3]], goal: "capture", hint: "백돌 아래쪽 끝을 막아요.", praise: "세로 돌도 한 번에! 대단해요 ⭐" },
+    ] },
+    { id: "prob-atari", em: "⚠️", title: "단수·살리기 문제", desc: "단수를 걸거나 내 돌을 살려요", problems: [
+      { size: 5, board: [".....", "..B..", ".BW..", ".....", "....."], say: "백돌 숨구멍이 2개예요. 하나를 막아서 단수로 만들어 봐요!", seq: [[3, 2]], alts: [[2, 3]], goal: "atari", hint: "백돌 옆 빈 곳 중 하나를 막아요.", praise: "단수! 백돌이 위험해졌어요 ⚠️" },
+      { size: 5, board: [".....", "..W..", ".WBW.", ".....", "....."], say: "내 흑돌이 단수예요! 숨구멍 쪽으로 이어서 살려 봐요.", seq: [[2, 3]], goal: "save", hint: "흑돌 아래쪽으로 도망가요.", praise: "살았다! 활로가 늘었어요 🛟" },
+      { size: 5, board: [".....", "..BB.", ".BWW.", "..B..", "....."], say: "백돌 두 개에 단수를 걸어 봐요. 숨구멍이 2개 남았어요!", seq: [[4, 2]], alts: [[3, 3]], goal: "atari", hint: "오른쪽이나 아래쪽 숨구멍을 막아요.", praise: "두 개에 단수! 멋져요 ⚠️" },
+      { size: 5, board: [".....", ".W...", "WB.B.", ".W...", "....."], say: "위험한 흑돌을 옆 친구와 이어서 살려 봐요!", seq: [[2, 2]], goal: "connect", hint: "두 흑돌 사이 빈 곳을 이어요.", praise: "이어서 살렸어요! 친구와 붙으면 강해요 🛟" },
+      { size: 5, board: ["WB...", "W....", ".....", ".....", "....."], say: "구석 백돌 두 개에 단수를 걸어 봐요!", seq: [[1, 1]], alts: [[0, 2]], goal: "atari", hint: "백돌 숨구멍 2개 중 하나를 막아요.", praise: "구석에서 단수! 잡을 준비 완료 ⚠️" },
+      { size: 5, board: [".....", "..W..", ".WBW.", ".WBW.", "....."], say: "흑돌 두 개가 위험해요. 아래로 이어서 숨구멍을 늘려 봐요!", seq: [[2, 4]], goal: "save", hint: "흑돌 아래쪽 끝으로 이어요.", praise: "숨구멍이 늘었어요! 잘 도망갔어요 🛟" },
+    ] },
+    { id: "prob-two", em: "🧠", title: "두 수 문제", desc: "상대가 도망가도 따라가서 단수!", problems: [
+      { size: 5, board: [".....", ".BB..", "WB...", ".....", "....."], say: "백돌에 단수를 걸면 도망갈 거예요. 따라가서 다시 단수를 걸어 봐요!", seq: [[1, 3], [2, 2], [2, 3]], goal: "atari", hint: "먼저 아래쪽 숨구멍을 막아요.", praise: "계속 단수! 축으로 몰았어요 🧠" },
+      { size: 5, board: [".....", ".....", "...B.", "..BW.", "....."], say: "구석 쪽 백돌을 몰아 봐요. 단수 → 도망 → 다시 단수!", seq: [[4, 3], [3, 4], [2, 4]], goal: "atari", hint: "백돌 오른쪽을 먼저 막아요.", praise: "구석으로 몰아서 단수! ⭐" },
+      { size: 5, board: [".....", "..WW.", ".WBB.", ".....", "....."], say: "내 흑돌을 두 수로 살려 봐요. 먼저 아래로 이어요!", seq: [[3, 3], [4, 2], [2, 3]], goal: "save", hint: "오른쪽 흑돌 아래로 먼저 이어요.", praise: "두 수로 살렸어요! 숨구멍이 많아요 🛟" },
+      { size: 5, board: [".....", "..B..", ".BW..", "...B.", "....."], say: "백돌을 몰아 봐요. 단수를 걸면 아래로 도망갈 거예요!", seq: [[3, 2], [2, 3], [2, 4]], goal: "atari", hint: "백돌 오른쪽 숨구멍부터 막아요.", praise: "따라가서 다시 단수! 고수 같아요 🧠" },
+      { size: 5, board: [".....", ".BBB.", ".B.B.", ".....", "....."], say: "집 문을 닫아요! 백이 들어오려고 하면 단수를 걸어 쫓아내 봐요.", seq: [[2, 3], [1, 3], [0, 3]], goal: "atari", hint: "먼저 집 아래쪽 문을 닫아요.", praise: "집을 지켰어요! 들어온 백돌이 단수예요 🏠" },
+      { size: 5, board: [".....", ".BBB.", ".B.B.", ".B...", "....."], say: "두 수로 눈을 만들어 봐요. 울타리를 완성하면 가운데가 눈이 돼요!", seq: [[3, 3], [0, 4], [2, 3]], goal: "eye", eye: [2, 2], hint: "울타리 오른쪽 아래부터 채워요.", praise: "눈 완성! 이 돌들은 안 잡혀요 👁️" },
+    ] },
+    { id: "prob-house", em: "🏠", title: "집·눈·연결 문제", desc: "집을 완성하고 돌을 이어요", problems: [
+      { size: 5, board: [".....", ".BBB.", ".B.B.", ".B.B.", "....."], say: "울타리를 완성해서 눈을 만들어 봐요!", seq: [[2, 3]], goal: "eye", eye: [2, 2], hint: "아래쪽 가운데 빈 곳을 채워요.", praise: "눈 완성! 가운데 빈 곳이 눈이에요 👁️" },
+      { size: 5, board: [".....", "..W..", ".B.B.", "..W..", "....."], say: "백이 끊으려고 해요. 두 흑돌을 이어 봐요!", seq: [[2, 2]], goal: "connect", hint: "두 흑돌 사이를 이어요.", praise: "연결 성공! 끊기지 않았어요 🔗" },
+      { size: 5, board: [".....", ".WWW.", ".W.W.", ".W.W.", "....."], say: "백이 눈을 만들려고 해요. 울타리 빈 곳에 들어가 막아 봐요!", seq: [[2, 3]], goal: "point", hint: "백 울타리 아래쪽 빈 곳이에요.", praise: "상대 눈을 막았어요! 똑똑해요 🧠" },
+      { size: 7, board: [".......", ".BBBBB.", ".B.B.B.", ".BBWBB.", ".B...B.", ".BBBBB.", "......."], say: "내 집 안에 들어온 백돌을 잡아 봐요!", seq: [[3, 4]], goal: "capture", hint: "백돌 바로 아래가 마지막 숨구멍이에요.", praise: "집 안 백돌을 잡았어요! 🏠" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".BB.BB.", ".......", "......."], say: "집 문을 닫아서 큰 집을 완성해 봐요!", seq: [[3, 4]], goal: "house", house: [3, 2], hint: "아래쪽 울타리 빈 곳을 채워요.", praise: "큰 집 완성! 안쪽이 전부 내 집이에요 🏠" },
+      { size: 7, board: [".......", ".BBBBB.", ".B.B.B.", ".BB.BB.", ".BBBBB.", ".......", "......."], say: "한 수로 눈을 두 개 만들어 봐요! 가운데를 이어요.", seq: [[3, 3]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "가운데 빈 곳을 채우면 양쪽에 눈이 생겨요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+    ] },
+  ];
+
   /* ═══════════════ 화면 로직 ═══════════════ */
   var App = window.App, SD = App.SD, U = window.Util;
   function $(id) { return document.getElementById(id); }
@@ -414,6 +452,8 @@
 
   if (!SD.badukLearn || typeof SD.badukLearn !== 'object') SD.badukLearn = {};
   if (!SD.badukWins || typeof SD.badukWins !== 'object') SD.badukWins = {};
+  if (!SD.badukProb || typeof SD.badukProb !== 'object') SD.badukProb = {};   /* 🧩 문제 단계별 별 */
+  if (!SD.badukProbAt || typeof SD.badukProbAt !== 'object') SD.badukProbAt = {}; /* 단계별 풀던 문제 번호 */
   ['badukGames', 'badukDuo', 'badukAiWins'].forEach(function (k) { if (typeof SD[k] !== 'number') SD[k] = 0; });
   if (typeof SD.badukLevel !== 'number') SD.badukLevel = 0;
 
@@ -427,7 +467,8 @@
     game: null, undoStack: [], busy: false, over: false, result: null,
     deadPhase: false, deadSet: {}, finalDead: {},
     hint: null, preview: null, confirmAction: '', showTerritory: false,
-    lesson: null, task: 0, wrong: 0, lessonState: null, lessonDone: false, tapFound: {}
+    lesson: null, task: 0, wrong: 0, lessonState: null, lessonDone: false, tapFound: {},
+    probStage: null, probIdx: 0, probStep: 0, probWrong: 0, probState: null, probDone: false, probMsg: null, probBusy: false
   };
   var aiTimer = null, animStart = 0, animCell = -1, rafId = 0;
 
@@ -526,7 +567,8 @@
   function open() { S.view = 'menu'; App.show('baduk'); render(); }
   function back() {
     persistGame();
-    if (S.view === 'play' || S.view === 'lesson' || S.view.indexOf('setup') === 0 || S.view === 'learn') { S.view = 'menu'; stopAi(); render(); }
+    if (S.view === 'problem') { S.view = 'problems'; render(); }
+    else if (S.view === 'play' || S.view === 'lesson' || S.view.indexOf('setup') === 0 || S.view === 'learn' || S.view === 'problems') { S.view = 'menu'; stopAi(); render(); }
     else App.home();
   }
   function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } S.busy = false; }
@@ -538,11 +580,15 @@
     $('bd-title').textContent = S.view === 'menu' ? '⚫⚪ 바둑 놀이'
       : S.view === 'learn' ? '🌱 바둑 배우기'
       : S.view === 'lesson' ? LESSONS[S.lesson].em + ' ' + LESSONS[S.lesson].title
+      : S.view === 'problems' ? '🧩 바둑 문제'
+      : S.view === 'problem' ? PROBLEMS[S.probStage].em + ' ' + PROBLEMS[S.probStage].title
       : S.view === 'setup-ai' ? '🤖 급수별 AI 대전'
       : S.view === 'setup-duo' ? '🤝 함께하기 바둑'
       : (S.mode === 'ai' ? '🤖 ' + LEVELS[S.level].kyu + '급 ' + LEVELS[S.level].name + '와 대결' : '🤝 둘이 바둑');
     if (S.view === 'menu') body.innerHTML = menuHtml();
     else if (S.view === 'learn') body.innerHTML = learnHtml();
+    else if (S.view === 'problems') body.innerHTML = problemsHtml();
+    else if (S.view === 'problem') { body.innerHTML = problemHtml(); drawBoard(); }
     else if (S.view === 'setup-ai') body.innerHTML = setupAiHtml();
     else if (S.view === 'setup-duo') body.innerHTML = setupDuoHtml();
     else if (S.view === 'lesson') { body.innerHTML = lessonHtml(); drawBoard(); }
@@ -563,13 +609,16 @@
       '<button class="bd-pick learn" onclick="Baduk.goLearn()"><span class="bd-pick-em">🌱</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">처음부터 배우기</span><span class="bd-pick-d">돌 놓기부터 집 세기까지, 눌러 보면서 배워요</span></span>' +
       '<span class="bd-pick-badge">' + learnDoneCount() + '/' + LESSONS.length + ' 완료</span></button>' +
+      '<button class="bd-pick prob" onclick="Baduk.goProblems()"><span class="bd-pick-em">🧩</span><span class="bd-pick-main">' +
+      '<span class="bd-pick-t">바둑 문제</span><span class="bd-pick-d">따내기·단수·살리기·집 문제로 실력 쑥쑥!</span></span>' +
+      '<span class="bd-pick-badge">' + probDoneCount() + '/' + PROBLEMS.length + '단계</span></button>' +
       '<button class="bd-pick ai" onclick="Baduk.goSetupAi()"><span class="bd-pick-em">🤖</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">급수별 AI 대전</span><span class="bd-pick-d">30급 새싹부터 3급 바둑왕까지 단계별로 도전!</span></span>' +
       '<span class="bd-pick-badge">지금 ' + lv.kyu + '급</span></button>' +
       '<button class="bd-pick duo" onclick="Baduk.goSetupDuo()"><span class="bd-pick-em">🤝</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">함께하기</span><span class="bd-pick-d">폰 하나로 둘이 번갈아 둬요 · 아빠랑 같이!</span></span>' +
       '<span class="bd-pick-badge">' + SD.badukDuo + '판</span></button>' +
-      '<div class="bd-tip">💡 처음이라면 <b>배우기</b>부터! 다 배우면 30급 새싹과 대결해 봐요.</div></div>';
+      '<div class="bd-tip">💡 처음이라면 <b>배우기</b>부터! 배운 뒤에는 <b>바둑 문제</b>로 연습하고, 30급 새싹과 대결해 봐요.</div></div>';
   }
   function learnHtml() {
     var rows = LESSONS.map(function (l, i) {
@@ -725,6 +774,140 @@
     S.wrong++; U.beep('ng'); S.lessonMsg = msg; render();
   }
 
+
+  /* ── 🧩 바둑 문제 ──────────────────────────────── */
+  function probDoneCount() { return PROBLEMS.filter(function (st) { return SD.badukProb[st.id]; }).length; }
+  function problemsHtml() {
+    var rows = PROBLEMS.map(function (st, i) {
+      var stars = SD.badukProb[st.id] || 0;
+      var at = SD.badukProbAt[st.id] || 0;
+      var locked = i > 0 && !SD.badukProb[PROBLEMS[i - 1].id] && !stars;
+      return '<button class="bd-lesson' + (locked ? ' locked' : '') + '" onclick="Baduk.startProbStage(' + i + ')">' +
+        '<span class="bd-lesson-em">' + st.em + '</span><span class="bd-pick-main">' +
+        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + st.title + ' (' + st.problems.length + '문제)</span>' +
+        '<span class="bd-pick-d">' + st.desc + (locked ? ' · 앞 단계를 먼저 풀어 봐요' : (at > 0 && !stars ? ' · ' + (at + 1) + '번 문제부터 이어서' : '')) + '</span></span>' +
+        '<span class="bd-lesson-stars">' + (stars ? '⭐'.repeat(stars) : (locked ? '🔒' : '▶')) + '</span></button>';
+    }).join('');
+    return '<div class="bd-menu"><div class="bd-tip">흑돌 차례예요. 정답인 곳을 눌러 봐요. 틀려도 괜찮아요, 힌트가 있어요 😊</div>' + rows + '</div>';
+  }
+  function startProbStage(i, restart) {
+    var st = PROBLEMS[i];
+    if (i > 0 && !SD.badukProb[PROBLEMS[i - 1].id] && !SD.badukProb[st.id]) {
+      App.showTip('🔒', '앞 단계를 먼저 풀어 봐요!'); return;
+    }
+    S.probStage = i;
+    S.probIdx = restart ? 0 : Math.min(SD.badukProbAt[st.id] || 0, st.problems.length - 1);
+    if (SD.badukProb[st.id] && !restart) S.probIdx = 0; /* 다 푼 단계는 처음부터 복습 */
+    S.probWrong = 0; S.probDone = false;
+    loadProblem();
+  }
+  function loadProblem() {
+    var p = PROBLEMS[S.probStage].problems[S.probIdx];
+    S.probStep = 0; S.probMsg = null; S.probBusy = false; S.hint = null; S.preview = null;
+    S.probState = taskState(p);
+    S.view = 'problem';
+    render();
+  }
+  function problemHtml() {
+    var st = PROBLEMS[S.probStage], p = st.problems[S.probIdx];
+    var dots = st.problems.map(function (_, i) {
+      return '<i class="' + (i < S.probIdx || S.probDone ? 'done' : i === S.probIdx ? 'cur' : '') + '"></i>';
+    }).join('');
+    return '<div class="bd-play">' +
+      '<div class="bd-say"><span>' + esc(S.probMsg || p.say) + '</span>' +
+      '<button class="bd-say-btn" onclick="Baduk.speakProb()" aria-label="문제 듣기">🔊</button></div>' +
+      '<div class="bd-dots">' + dots + '</div>' +
+      '<div class="bd-msg">' + st.title + ' · ' + (S.probIdx + 1) + ' / ' + st.problems.length + '번 문제 · ⚫ 흑 차례</div>' +
+      '<div class="bd-board-wrap"><canvas id="bd-canvas" class="bd-canvas" onclick="Baduk.tap(event)"></canvas></div>' +
+      '<div class="bd-controls">' +
+      '<button class="gbtn gb" onclick="Baduk.probHint()">💡 힌트</button>' +
+      '<button class="gbtn go" onclick="Baduk.loadProblem()">🔄 이 문제 처음부터</button>' +
+      (S.probDone ? (S.probStage + 1 < PROBLEMS.length
+        ? '<button class="gbtn gpk" onclick="Baduk.startProbStage(' + (S.probStage + 1) + ')">다음 단계 ▶</button>'
+        : '<button class="gbtn gpk" onclick="Baduk.goSetupAi()">급수 대전 도전! 🤖</button>') : '') +
+      '</div></div>';
+  }
+  function speakProb() {
+    var p = PROBLEMS[S.probStage].problems[S.probIdx];
+    if (App.speak) App.speak(S.probMsg || p.say);
+  }
+  function probHint() {
+    var p = PROBLEMS[S.probStage].problems[S.probIdx];
+    if (S.probDone) return;
+    S.hint = p.seq[S.probStep];
+    S.probMsg = '💡 ' + p.hint;
+    U.beep('ok');
+    render();
+  }
+  function problemTap(x, y) {
+    if (S.probDone || S.probBusy) return;
+    var st = PROBLEMS[S.probStage], p = st.problems[S.probIdx], state = S.probState;
+    if (state.board[idx(state.size, x, y)] !== EMPTY) { probWrong('거긴 이미 돌이 있어요. 빈 곳을 눌러 봐요!'); return; }
+    var want = p.seq[S.probStep];
+    var ok = (want[0] === x && want[1] === y) ||
+      (S.probStep === 0 && (p.alts || []).some(function (a) { return a[0] === x && a[1] === y; }));
+    if (!ok) {
+      S.probWrong++;
+      if (S.probWrong >= 2) { S.hint = want; probWrong('아쉬워요! 💡 ' + p.hint + ' 반짝이는 곳을 봐요.'); }
+      else probWrong('아쉬워요! 설명을 다시 읽고 눌러 봐요. 💡 힌트도 있어요.');
+      return;
+    }
+    var r = play(state, BLACK, x, y);
+    if (!r.state) { probWrong('거긴 놓을 수 없어요. 다른 곳을 눌러 봐요!'); return; }
+    S.probState = r.state;
+    animCell = idx(state.size, x, y); animStart = Date.now();
+    S.hint = null;
+    stoneSound(r.captured.length > 0);
+    if (S.probStep + 1 >= p.seq.length) { problemSolved(); return; }
+    /* 상대(백) 응수 */
+    S.probBusy = true;
+    S.probMsg = '좋은 수예요! 상대가 어떻게 둘까요? 👀';
+    render();
+    setTimeout(function () {
+      if (S.view !== 'problem') { S.probBusy = false; return; }
+      var om = p.seq[S.probStep + 1];
+      var or = play(S.probState, WHITE, om[0], om[1]);
+      if (or.state) {
+        S.probState = or.state;
+        animCell = idx(S.probState.size, om[0], om[1]); animStart = Date.now();
+        stoneSound(or.captured.length > 0);
+      }
+      S.probStep += 2;
+      S.probBusy = false;
+      S.probMsg = '상대가 도망갔어요! 한 번 더 눌러 봐요 ⚫';
+      render();
+    }, 750);
+  }
+  function probWrong(msg) { U.beep('ng'); S.probMsg = msg; render(); }
+  function problemSolved() {
+    var st = PROBLEMS[S.probStage], p = st.problems[S.probIdx];
+    U.beep('ok');
+    if (S.probIdx + 1 < st.problems.length) {
+      S.probMsg = p.praise;
+      SD.badukProbAt[st.id] = S.probIdx + 1;
+      save();
+      S.probBusy = true;
+      render();
+      setTimeout(function () {
+        if (S.view !== 'problem') { S.probBusy = false; return; }
+        S.probIdx++; S.probBusy = false;
+        loadProblem();
+      }, 1400);
+    } else {
+      S.probDone = true;
+      var stars = S.probWrong === 0 ? 3 : S.probWrong <= 3 ? 2 : 1;
+      var first = !SD.badukProb[st.id];
+      if (stars > (SD.badukProb[st.id] || 0)) SD.badukProb[st.id] = stars;
+      SD.badukProbAt[st.id] = 0;
+      save();
+      S.probMsg = p.praise + ' ' + '⭐'.repeat(stars) + ' ' + st.title + ' 완료!';
+      render();
+      if (window.Mission) window.Mission.add('baduk');
+      if (first) App.earnReward(st.em, st.title + ' 단계를 다 풀었어요!');
+      else App.showTip(st.em, st.title + ' 복습 완료! 잘했어요');
+    }
+  }
+
   /* ── 대국 ──────────────────────────────────────── */
   function startAi(force) {
     if (!force && savedGame()) {
@@ -803,7 +986,7 @@
           '<button class="gbtn go" onclick="Baduk.restartGame()">↻ 새로 하기</button>'
         : S.over
         ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button><button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
-        : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled') + '>↩ 무르기</button>' +
+        : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled title="아직 무를 수가 없어요"') + '>↩ 무르기' + (S.undoStack.length ? '' : ' (아직 없어요)') + '</button>' +
           (hintBtn ? '<button class="gbtn gyd" onclick="Baduk.showHint()" ' + (S.busy ? 'disabled' : '') + '>💡 힌트</button>' : '') +
           '<button class="gbtn gg" onclick="Baduk.doPass()" ' + (S.busy ? 'disabled' : '') + '>✋ 패스</button>' +
           '<button class="gbtn go" onclick="Baduk.countScore()">🧮 집 세기</button>' +
@@ -1013,6 +1196,7 @@
   /* ── 바둑판 그리기 ─────────────────────────────── */
   function currentBoard() {
     if (S.view === 'lesson') return S.lessonState;
+    if (S.view === 'problem') return S.probState;
     return S.game;
   }
   function drawBoard() {
@@ -1145,10 +1329,11 @@
     if (Math.abs(px - (cv._geom.pad + x * cv._geom.cell)) > cv._geom.cell * 0.55) return;
     if (Math.abs(py - (cv._geom.pad + y * cv._geom.cell)) > cv._geom.cell * 0.55) return;
     if (S.view === 'lesson') lessonTap(x, y);
+    else if (S.view === 'problem') problemTap(x, y);
     else if (S.view === 'play') playTap(x, y);
   }
   window.addEventListener('resize', function () {
-    if (S.view === 'play' || S.view === 'lesson') drawBoard();
+    if (S.view === 'play' || S.view === 'lesson' || S.view === 'problem') drawBoard();
   });
 
   App.openBaduk = open;
@@ -1157,6 +1342,8 @@
   window.Baduk = {
     open: open, back: back,
     goLearn: function () { S.view = 'learn'; render(); },
+    goProblems: function () { S.view = 'problems'; render(); },
+    startProbStage: startProbStage, loadProblem: loadProblem, probHint: probHint, speakProb: speakProb,
     goSetupAi: function () { S.view = 'setup-ai'; render(); },
     goSetupDuo: function () { S.view = 'setup-duo'; render(); },
     pickLevel: function (i) { S.level = i; S.size = LEVELS[i].size; render(); },
@@ -1182,10 +1369,11 @@
         moveNo: S.game ? S.game.moveNo : 0, turn: S.game ? S.game.turn : 0,
         captures: S.game ? { black: S.game.captures[1], white: S.game.captures[2] } : null,
         lesson: S.lesson, task: S.task, learnDone: learnDoneCount(),
+        probStage: S.probStage, probIdx: S.probIdx, probDone: probDoneCount(),
         save: { games: SD.badukGames, wins: SD.badukAiWins, duo: SD.badukDuo }
       };
     },
-    _tapCell: function (x, y) { if (S.view === 'lesson') lessonTap(x, y); else playTap(x, y); },
-    _engine: Engine, _lessons: LESSONS, _levels: LEVELS
+    _tapCell: function (x, y) { if (S.view === 'lesson') lessonTap(x, y); else if (S.view === 'problem') problemTap(x, y); else playTap(x, y); },
+    _engine: Engine, _lessons: LESSONS, _levels: LEVELS, _problems: PROBLEMS
   };
 })();

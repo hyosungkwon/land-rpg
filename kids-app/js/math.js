@@ -4,7 +4,8 @@
    문제는 학년·단원·난이도에 맞는 생성기가 만들고, 틀린 문제는 해설과 함께 다시 푼다.
    오늘의 15분 코스는 개념→문제 12개→틀린 문제 복습→마무리로 자동 구성되며
    중간에 나가도 자동 저장(App.Resume)으로 이어서 할 수 있다.
-   진도·별·연속 학습일은 kidsapp4 세이브의 mathStudy 필드에 저장한다(예전 세이브 호환). */
+   진도·별·연속 학습일은 kidsapp4 세이브의 mathStudy 필드에 저장한다(예전 세이브 호환).
+   9단계: 📕 오답 노트(틀린 문제 모아 복습, 맞히면 제거) · 📚 학습 기록(부모용) · 모양/규칙/시계 조작형 보강 */
 (function () {
   'use strict';
 
@@ -118,6 +119,24 @@
       }
       case 'shape': {
         var sh = pick(SHAPES.slice(0, diff === 0 ? 3 : 5));
+        if (diff === 0 && Math.random() < 0.7) {
+          /* 조작형: 모양이 섞인 그림에서 골라내기·개수 세기 */
+          var kinds = Util.shuffle(SHAPES.slice(0, 3));
+          var target = kinds[0], grid = [], tCount = 0;
+          for (i = 0; i < 9; i++) {
+            var cellShape = (i === 0 || Math.random() < 0.4) ? target : kinds[rr(1, 2)];
+            if (cellShape === target) tCount++;
+            grid.push(cellShape.em);
+          }
+          var gridText = grid.slice(0, 3).join(' ') + '\n' + grid.slice(3, 6).join(' ') + '\n' + grid.slice(6, 9).join(' ');
+          if (Math.random() < 0.5) {
+            return mk('그림에서 ' + target.name + ' 모양은 몇 개일까요?', tCount, numWrongs(tCount),
+              '하나씩 짚으며 세면 ' + target.name + '은(는) ' + tCount + '개예요.', gridText);
+          }
+          wrongs = SHAPES.filter(function (x) { return x !== target; }).slice(0, 3).map(function (x) { return x.em; });
+          return mk(target.name + ' 모양을 골라요. 그림에도 숨어 있어요!', target.em, wrongs,
+            target.em + ' 이 모양이 ' + target.name + '이에요. 그림에서 ' + tCount + '개 찾았나요?', gridText);
+        }
         if (diff === 0) {
           wrongs = Util.shuffle(SHAPES.filter(function (s) { return s.name !== sh.name; })).slice(0, 3).map(function (s) { return s.name; });
           return mk('이 모양의 이름은?', sh.name, wrongs, '이 모양은 ' + sh.name + '이에요.', sh.em);
@@ -133,9 +152,9 @@
         var seqE = [];
         for (i = 0; i < 7; i++) seqE.push(pat[i % pat.length]);
         ans = pat[7 % pat.length];
-        wrongs = ems.filter(function (e) { return e !== ans; }).concat([pick(ANIMALS)]);
+        wrongs = ems.filter(function (e) { return e !== ans; }).concat([pick(FRUITS.concat(ANIMALS).filter(function (e) { return ems.indexOf(e) < 0; }))]);
         return mk('규칙을 찾아 다음에 올 그림을 골라요.', ans, wrongs,
-          pat.join(' ') + ' 순서가 반복돼요. 다음은 ' + ans + '!', seqE.join(' ') + ' → □');
+          pat.join(' ') + ' 순서가 반복돼요. 다음은 ' + ans + '!', seqE.join(' ') + ' → □\n규칙: ' + pat.join(' ') + ' 반복');
       }
       case 'compareUnit': { /* 길이·무게 비교 */
         var units = [['길이', 'cm', '더 긴'], ['무게', 'kg', '더 무거운'], ['길이', 'm', '더 긴']];
@@ -197,8 +216,10 @@
         wrongs = [(h % 12 + 1) + '시 ' + (m === 0 ? '정각' : m + '분'),
           h + '시 ' + ((m + 30) % 60 === 0 ? '정각' : ((m + 30) % 60) + '분'),
           ((h + 10) % 12 + 1) + '시 ' + (m === 0 ? '30분' : '정각')];
+        var clockEm = m === 0 ? '🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛'.match(/./gu)[h - 1]
+          : m === 30 ? '🕜🕝🕞🕟🕠🕡🕢🕣🕤🕥🕦🕧'.match(/./gu)[h - 1] : '🕐';
         return mk('긴바늘이 ' + longPos + '을(를) 가리키고, 짧은바늘이 ' + h + ' 근처예요. 몇 시 몇 분일까요?',
-          ans, wrongs, '긴바늘은 분, 짧은바늘은 시를 나타내요. ' + ans + '!', '🕐');
+          ans, wrongs, '긴바늘은 분, 짧은바늘은 시를 나타내요. ' + ans + '!', clockEm);
       }
       case 'graph': { /* 분류·표·그래프: 그림 개수 세기 */
         var cats = Util.shuffle(ANIMALS).slice(0, 3);
@@ -786,6 +807,8 @@
     if (!m.units || typeof m.units !== 'object') m.units = {};
     if (!m.days || typeof m.days !== 'object') m.days = {};
     if (typeof m.courseDone !== 'number') m.courseDone = 0;
+    if (!Array.isArray(m.wrongs)) m.wrongs = [];   /* 📕 오답 노트 */
+    if (typeof m.lastStudy !== 'string') m.lastStudy = '';
     return m;
   }
   function unitProg(id) {
@@ -815,6 +838,38 @@
       if ((units[gr.units[i].id].best || 0) < (units[weakest.id].best || 0)) weakest = gr.units[i];
     }
     return weakest;
+  }
+
+  /* ══════════ 📕 오답 노트 ══════════
+     틀린 문제를 모아 두고, 오답 복습에서 맞히면 노트에서 뺀다. */
+  function wrongKey(q) { return q.q + '|' + q.ans; }
+  function addWrong(q, unit, diff) {
+    var m = MS(), key = wrongKey(q);
+    for (var i = 0; i < m.wrongs.length; i++) {
+      if (m.wrongs[i].key === key) { m.wrongs[i].tries = (m.wrongs[i].tries || 1) + 1; m.wrongs[i].at = todayKey(0); return; }
+    }
+    m.wrongs.push({
+      key: key, q: q.q, ans: q.ans, choices: q.choices.slice(), explain: q.explain, visual: q.visual || '',
+      unitId: unit ? unit.id : '', unitName: unit ? unit.name : '', grade: unit ? unit.grade : m.grade,
+      diff: diff || 0, at: todayKey(0), tries: 1
+    });
+    if (m.wrongs.length > 50) m.wrongs = m.wrongs.slice(-50);
+  }
+  function removeWrong(key) {
+    var m = MS();
+    var before = m.wrongs.length;
+    m.wrongs = m.wrongs.filter(function (w) { return w.key !== key; });
+    return m.wrongs.length < before;
+  }
+  function lastStudyDay() {
+    var m = MS(), best = m.lastStudy || '';
+    Object.keys(m.days).forEach(function (k) { if (k > best) best = k; });
+    return best;
+  }
+  function fmtDay(k) {
+    if (!k) return '아직 없어요';
+    var p = k.split('-');
+    return p[0] + '년 ' + p[1] + '월 ' + p[2] + '일' + (k === todayKey(0) ? ' (오늘)' : k === todayKey(-1) ? ' (어제)' : '');
   }
 
   /* ══════════ 화면 ══════════ */
@@ -878,7 +933,7 @@
       '<div class="ms-grades">' + gradeChips + '</div>' +
       (saved
         ? '<div class="ms-resume">💾 공부하던 게 있어요!<br><b>' + esc(unitOf(saved.unitId).name) + '</b> · ' +
-          (saved.mode === 'course' ? '오늘의 15분 코스' : '단원 문제') + ' 진행 중' +
+          (saved.mode === 'course' ? '오늘의 15분 코스' : saved.mode === 'wrong' ? '오답 노트 복습' : '단원 문제') + ' 진행 중' +
           '<div class="ms-resume-btns"><button class="gbtn gg" onclick="MathStudy.resumeSaved()">▶ 이어서 하기</button>' +
           '<button class="gbtn go" onclick="MathStudy.dropSaved()">↻ 새로 시작</button></div></div>'
         : '') +
@@ -889,6 +944,12 @@
       '<span class="ms-course-sub">' + (doneToday ? '오늘 코스 완료! 🎉 또 해도 좋아요' : '하루 15분, 꾸준히 하면 실력이 쑥쑥!') +
       ' · 🔥 연속 ' + streak() + '일</span></span>' +
       '<span class="ms-course-go">시작 ▶</span></button>' +
+      '<div class="ms-home-row">' +
+      (m.wrongs.length
+        ? '<button class="ms-home-half wrong" onclick="MathStudy.startWrongNote()">📕 오답 노트<small>틀린 문제 ' + m.wrongs.length + '개 · 맞히면 지워져요</small></button>'
+        : '<button class="ms-home-half wrong" disabled title="틀린 문제가 생기면 여기에 모여요">📕 오답 노트<small>아직 없어요 · 틀린 문제가 모여요</small></button>') +
+      '<button class="ms-home-half record" onclick="MathStudy.openRecord()">📚 학습 기록<small>연속 ' + streak() + '일 · 단원별 별 보기</small></button>' +
+      '</div>' +
       '<div class="ms-sec-title">' + gr.em + ' ' + gr.name + ' 단원 <small>단원을 골라 개념부터 배워요</small></div>' +
       '<div class="ms-units">' + unitRows + '</div>' +
       '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>'
@@ -967,7 +1028,7 @@
       var u = unitOf(saved.unitId);
       App.Resume.ask({
         emoji: '📅', title: '공부하던 게 있어요!',
-        summary: u.name + ' · ' + (saved.mode === 'course' ? '오늘의 15분 코스' : '단원 문제') + '가 진행 중이에요.',
+        summary: u.name + ' · ' + (saved.mode === 'course' ? '오늘의 15분 코스' : saved.mode === 'wrong' ? '오답 노트 복습' : '단원 문제') + '가 진행 중이에요.',
         onResume: function () { S = saved; App.show('mathstudy'); renderSession(); },
         onNew: function () { clearSessionSave(); startCourse(); },
         onHome: function () { App.show('mathstudy'); renderHome(); }
@@ -1009,7 +1070,8 @@
     if (!S) { renderHome(); return; }
     view = 'session';
     var unit = unitOf(S.unitId);
-    setTitle((S.mode === 'course' ? '📅 오늘의 15분 · ' : unit.em + ' ') + unit.name);
+    setTitle(S.mode === 'wrong' ? '📕 오답 노트 복습'
+      : (S.mode === 'course' ? '📅 오늘의 15분 · ' + gradeOf(unit.grade).name + ' · ' : unit.em + ' ') + unit.name);
     if (S.stage === 'concept') return renderConcept(unit);
     if (S.stage === 'example') return renderQuestion(unit, S.examples[S.exIdx], 'example');
     if (S.stage === 'quiz') return renderQuestion(unit, S.qs[S.idx], 'quiz');
@@ -1053,7 +1115,7 @@
     if (kind === 'example') {
       label = '✏️ 예제 따라 풀기'; cur = unit.concept.length + S.exIdx + 1; total = unit.concept.length + S.examples.length;
     } else if (kind === 'quiz') {
-      label = S.mode === 'course' ? '📅 오늘의 문제' : '✏️ 단원 문제'; cur = S.idx + 1; total = S.qs.length;
+      label = S.mode === 'wrong' ? '📕 오답 다시 풀기' : S.mode === 'course' ? '📅 오늘의 문제' : '✏️ 단원 문제'; cur = S.idx + 1; total = S.qs.length;
     } else {
       label = '🔁 틀린 문제 다시 풀기'; cur = S.reviewIdx + 1; total = S.reviewQs.length;
     }
@@ -1102,8 +1164,15 @@
     S.answeredChoice = choice;
     var ok = choice === q.ans;
     if (S.stage === 'quiz') {
-      if (ok) { S.correct++; mis('math'); }
-      else S.wrong.push(S.idx);
+      if (ok) {
+        S.correct++; mis('math');
+        if (S.mode === 'wrong' && S.wrongKeys && removeWrong(S.wrongKeys[S.idx])) S.removed = (S.removed || 0) + 1;
+      } else {
+        S.wrong.push(S.idx);
+        if (S.mode !== 'wrong') addWrong(q, unitOf(S.unitId), S.diff);
+        else { var m2 = MS(); m2.wrongs.forEach(function (w) { if (S.wrongKeys && w.key === S.wrongKeys[S.idx]) w.tries = (w.tries || 1) + 1; }); }
+      }
+      App.writeSave();
     } else if (S.stage === 'review' && ok) {
       S.reviewCorrect++;
     }
@@ -1128,6 +1197,7 @@
       }
     } else if (S.stage === 'quiz') {
       if (S.idx < S.qs.length - 1) { S.idx++; }
+      else if (S.mode === 'wrong') { finishWrongNote(); return; }
       else if (S.wrong.length) {
         S.stage = 'review';
         S.reviewQs = S.wrong.map(function (i) { return S.qs[i]; });
@@ -1175,6 +1245,7 @@
       m.courseDone = (m.courseDone || 0) + 1;
       m.lastUnit = S.unitId;
     }
+    MS().lastStudy = todayKey(0);
     App.writeSave();
     var isCourse = S.mode === 'course';
     var reviewMsg = S.reviewQs.length
@@ -1189,6 +1260,7 @@
       '<div class="ms-result-sub">' + esc(unit.name) + ' · ' + total + '문제 중 ' + S.correct + '개 정답 (' + pct + '점)<br>' +
       reviewMsg + (isCourse ? '<br>🔥 연속 학습 ' + streak() + '일째!' : '') + '</div>' +
       '<div class="ms-result-btns">' +
+      (MS().wrongs.length ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote()">📕 오답 노트 ' + MS().wrongs.length + '개</button>' : '') +
       '<button class="gbtn gg" onclick="MathStudy.home()">📚 단원 목록</button>' +
       '<button class="gbtn gb" onclick="App.home()">🏠 홈으로</button></div></div>'
     );
@@ -1204,13 +1276,103 @@
     curUnit = unit;
   }
 
+  /* ── 📕 오답 복습 세션 ── */
+  function startWrongNote() {
+    var m = MS();
+    if (!m.wrongs.length) { renderHome(); return; }
+    var items = m.wrongs.slice(0, 12);
+    var unit = unitOf(items[0].unitId) || pickCourseUnit(m.grade, m.units);
+    S = {
+      mode: 'wrong', unitId: unit.id, grade: unit.grade, diff: 1,
+      stage: 'quiz', cardIdx: 0, exIdx: 0, examples: [],
+      qs: items.map(function (w) {
+        return { q: w.q, ans: w.ans, choices: Util.shuffle(w.choices.slice()), explain: w.explain, visual: w.visual || '' };
+      }),
+      wrongKeys: items.map(function (w) { return w.key; }),
+      idx: 0, correct: 0, wrong: [], reviewQs: [], reviewIdx: 0, reviewCorrect: 0,
+      removed: 0, answeredChoice: null, finished: false, startedAt: Date.now()
+    };
+    App.show('mathstudy');
+    saveSession();
+    renderSession();
+  }
+  function finishWrongNote() {
+    S.finished = true;
+    clearSessionSave();
+    var m = MS();
+    m.lastStudy = todayKey(0);
+    App.writeSave();
+    var removed = S.removed || 0, left = m.wrongs.length;
+    view = 'result';
+    setTitle('📕 오답 노트 복습');
+    body(
+      '<div class="ms-result"><div class="ms-result-em">📕</div>' +
+      '<div class="ms-result-title">오답 복습 완료!</div>' +
+      '<div class="ms-result-sub">' + S.qs.length + '문제 중 ' + S.correct + '개를 맞혀서 오답 노트에서 ' + removed + '개가 지워졌어요.' +
+      (left ? '<br>아직 ' + left + '개가 남아 있어요. 다음에 또 풀어 봐요!' : '<br>오답 노트가 깨끗해졌어요! 🎉') + '</div>' +
+      '<div class="ms-result-btns">' +
+      (left ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote()">📕 남은 문제 풀기</button>' : '') +
+      '<button class="gbtn gb" onclick="MathStudy.home()">📚 단원 목록</button></div></div>'
+    );
+    if (removed) App.earnReward('📕', '오답 ' + removed + '개를 고쳤어요! 대단해요 🌟');
+    S = null;
+  }
+
+  /* ── 📚 학습 기록 (부모용) ── */
+  function openRecord() {
+    App.show('mathstudy');
+    renderRecord();
+  }
+  function renderRecord() {
+    view = 'record';
+    var m = MS(), gr = gradeOf(m.grade);
+    setTitle('📚 학습 기록');
+    var doneToday = !!m.days[todayKey(0)];
+    var gradeRows = GRADES.map(function (g) {
+      var stars = 0, done = 0, bestSum = 0, played = 0;
+      g.units.forEach(function (u) {
+        var p = m.units[u.id];
+        if (p) { stars += p.stars || 0; if (p.stars > 0) done++; if (p.plays) { bestSum += p.best || 0; played++; } }
+      });
+      var pct = Math.round(done / g.units.length * 100);
+      return '<div class="ms-rec-row' + (g.g === m.grade ? ' cur' : '') + '">' +
+        '<span class="ms-rec-grade">' + g.em + ' ' + g.name + (g.g === m.grade ? ' (지금 학년)' : '') + '</span>' +
+        '<span class="ms-bar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="ms-rec-val">단원 ' + done + '/' + g.units.length + ' · ⭐' + stars +
+        (played ? ' · 평균 최고 ' + Math.round(bestSum / played) + '점' : '') + '</span></div>';
+    }).join('');
+    var unitRows = gr.units.map(function (u, i) {
+      var p = m.units[u.id] || { stars: 0, best: 0, plays: 0, concept: false };
+      return '<div class="ms-rec-unit"><span>' + u.em + ' ' + (i + 1) + '. ' + esc(u.name) + '</span>' +
+        '<span>' + starsHtml(p.stars || 0) + (p.plays ? ' · 최고 ' + (p.best || 0) + '점 · ' + p.plays + '번' : ' · 아직 안 풀었어요') +
+        (p.concept ? ' · 개념 ✓' : '') + '</span></div>';
+    }).join('');
+    body(
+      '<div class="ms-rec-grid">' +
+      '<div class="ms-rec-tile"><b>🔥 ' + streak() + '일</b><span>연속 학습일</span></div>' +
+      '<div class="ms-rec-tile"><b>' + (doneToday ? '완료 🎉' : '아직요') + '</b><span>오늘의 15분 코스</span></div>' +
+      '<div class="ms-rec-tile"><b>' + (m.courseDone || 0) + '번</b><span>코스 완료 횟수</span></div>' +
+      '<div class="ms-rec-tile"><b>📕 ' + m.wrongs.length + '개</b><span>오답 노트</span></div>' +
+      '</div>' +
+      '<div class="ms-rec-line">최근 학습: ' + fmtDay(lastStudyDay()) + ' · 지금 학년: ' + gr.em + ' ' + gr.name +
+      ' <button class="ms-rec-change" onclick="MathStudy.home()">학년 바꾸기</button></div>' +
+      (m.wrongs.length
+        ? '<button class="ms-big-btn quiz" onclick="MathStudy.startWrongNote()"><span class="ms-big-em">📕</span>' +
+          '<span class="ms-big-main"><b>오답 노트 복습하기</b><small>틀린 문제 ' + Math.min(m.wrongs.length, 12) + '개 · 맞히면 노트에서 지워져요</small></span></button>'
+        : '<div class="ms-rec-line">📕 오답 노트가 비어 있어요. 틀린 문제가 생기면 여기에 모여요.</div>') +
+      '<div class="ms-sec-title">학년별 진도</div>' + gradeRows +
+      '<div class="ms-sec-title">' + gr.em + ' ' + gr.name + ' 단원별 기록</div>' + unitRows +
+      '<button class="gbtn gb ms-back-list" onclick="MathStudy.home()">📚 단원 목록으로</button>'
+    );
+  }
+
   /* ── 열기/뒤로 ── */
   function open() {
     App.show('mathstudy');
     renderHome();
   }
   function back() {
-    if (view === 'session' || view === 'unit' || view === 'result') {
+    if (view === 'session' || view === 'unit' || view === 'result' || view === 'record') {
       saveSession();
       renderHome();
     } else {
@@ -1234,9 +1396,10 @@
       conceptPrev: conceptPrev, conceptNext: conceptNext, speakConcept: speakConcept,
       answer: answer, next: next, speakQ: speakQ,
       resumeSaved: resumeSaved, dropSaved: dropSaved,
+      openRecord: openRecord, startWrongNote: startWrongNote,
       _qa: function () {
         return {
-          grade: MS().grade, streak: streak(), courseDone: MS().courseDone,
+          grade: MS().grade, streak: streak(), courseDone: MS().courseDone, wrongs: MS().wrongs.length, lastStudy: lastStudyDay(),
           view: view, session: S ? { mode: S.mode, unitId: S.unitId, stage: S.stage, idx: S.idx, correct: S.correct } : null,
           grades: GRADES.map(function (g) { return { g: g.g, name: g.name, units: g.units.length }; })
         };

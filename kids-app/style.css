@@ -1725,3 +1725,26 @@ body.resting{overflow:hidden;}
 .lv-btn small{font-size:.62rem;color:rgba(255,255,255,.7);}
 .lv-btn.active{background:#fff;color:#1b5e20;border-color:#fff;}
 .lv-btn.active small{color:#4CAF50;}
+
+/* ── 9단계: 바둑 문제 · 오답 노트 · 학습 기록 ── */
+.bd-pick.prob{background:linear-gradient(135deg,#6a1b9a,#ab47bc);}
+.ms-home-row{display:flex;gap:10px;margin:10px 0;}
+.ms-home-half{flex:1;border:none;cursor:pointer;border-radius:16px;padding:13px 10px;color:#fff;font-weight:700;font-size:.95rem;display:flex;flex-direction:column;gap:3px;align-items:center;}
+.ms-home-half small{font-weight:400;font-size:.72rem;opacity:.9;line-height:1.35;}
+.ms-home-half.wrong{background:linear-gradient(135deg,#ad1457,#ff6b9d);}
+.ms-home-half.record{background:linear-gradient(135deg,#1565c0,#42a5f5);}
+.ms-home-half:disabled{opacity:.55;cursor:default;}
+.ms-home-half:active:not(:disabled){transform:scale(.98);}
+.ms-rec-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+.ms-rec-tile{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 8px;text-align:center;color:#fff;}
+.ms-rec-tile b{display:block;font-size:1.15rem;margin-bottom:2px;}
+.ms-rec-tile span{font-size:.74rem;opacity:.85;}
+.ms-rec-line{color:rgba(255,255,255,.88);font-size:.86rem;margin:8px 2px;line-height:1.5;}
+.ms-rec-change{border:none;cursor:pointer;border-radius:999px;padding:4px 12px;background:rgba(255,255,255,.16);color:#fff;font-size:.78rem;font-weight:700;}
+.ms-rec-row{display:flex;align-items:center;gap:8px;color:#fff;font-size:.82rem;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px;flex-wrap:wrap;}
+.ms-rec-row.cur{background:rgba(66,165,245,.22);border:1px solid rgba(66,165,245,.5);}
+.ms-rec-grade{font-weight:700;min-width:104px;}
+.ms-rec-row .ms-bar{flex:1;min-width:70px;}
+.ms-rec-val{opacity:.92;}
+.ms-rec-unit{display:flex;justify-content:space-between;gap:8px;color:rgba(255,255,255,.92);font-size:.83rem;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px;flex-wrap:wrap;}
+.gc-record{background:linear-gradient(135deg,#283593,#5c6bc0);}

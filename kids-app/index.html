@@ -11,7 +11,7 @@ window.__errs = [];
 addEventListener('error', function (e) { try { window.__errs.push(String(e.message || 'error')); } catch (_) {} });
 addEventListener('unhandledrejection', function (e) { try { window.__errs.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); } catch (_) {} });
 </script>
-<link rel="stylesheet" href="style.css?v=39d986bf">
+<link rel="stylesheet" href="style.css?v=eebc2a9e">
 </head>
 <body>
 
@@ -97,31 +97,31 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
           <span class="duo-banner-title">둘이 같이하기</span>
           <span class="duo-banner-desc">폰 하나로 아빠랑! 기억력 대결 · 마주 보고 덧셈 · 이어 그리기</span>
         </span>
-        <span class="duo-banner-badge">NEW · 아빠랑 유아</span>
+        <span class="duo-banner-badge">아빠랑 같이</span>
       </button>
       <button class="game-card gc-baduk" onclick="Baduk.open()" aria-label="바둑 놀이 열기">
         <span class="gc-icon">⚫⚪</span>
         <span class="duo-banner-info">
           <span class="duo-banner-title">바둑 놀이</span>
-          <span class="duo-banner-desc">처음부터 배우기 · 30급부터 급수별 AI 대전 · 둘이 함께하기</span>
+          <span class="duo-banner-desc">배우기 · 바둑 문제 · 급수별 AI 대전 · 둘이 함께하기</span>
         </span>
-        <span class="duo-banner-badge">NEW · 바둑</span>
+        <span class="duo-banner-badge">배우기·문제·대전</span>
       </button>
       <button class="game-card gc-fruit" onclick="MergeGames.openFruit()" aria-label="과일 합치기 열기">
         <span class="gc-icon">🍉</span><span class="gc-title">과일 합치기</span>
-        <span class="gc-desc">떨어뜨려 합치면 더 큰 과일! 수박 만들기</span><span class="gc-badge">NEW · 합치기</span>
+        <span class="gc-desc">떨어뜨려 합치면 더 큰 과일! 수박 만들기</span><span class="gc-badge">수박 만들기</span>
       </button>
       <button class="game-card gc-num" onclick="MergeGames.openNum()" aria-label="숫자 합치기 2048 열기">
         <span class="gc-icon">🔢</span><span class="gc-title">숫자 합치기</span>
-        <span class="gc-desc">같은 숫자를 합쳐 2048·4096 도전</span><span class="gc-badge">NEW · 2048</span>
+        <span class="gc-desc">같은 숫자를 합쳐 2048·4096 도전</span><span class="gc-badge">2048·4096</span>
       </button>
       <button class="game-card gc-simon" onclick="MergeGames.openSimon()" aria-label="순서 기억하기 열기">
         <span class="gc-icon">🌈</span><span class="gc-title">순서 기억하기</span>
-        <span class="gc-desc">반짝이는 순서 따라 누르기</span><span class="gc-badge">NEW · 기억력</span>
+        <span class="gc-desc">반짝이는 순서 따라 누르기</span><span class="gc-badge">기억력</span>
       </button>
       <button class="game-card gc-pattern" onclick="MergeGames.openPattern()" aria-label="패턴 완성하기 열기">
         <span class="gc-icon">🔷</span><span class="gc-title">패턴 완성하기</span>
-        <span class="gc-desc">규칙을 찾아 빈칸 그림 고르기</span><span class="gc-badge">NEW · 규칙 찾기</span>
+        <span class="gc-desc">규칙을 찾아 빈칸 그림 고르기</span><span class="gc-badge">규칙 찾기</span>
       </button>
       <button class="game-card gc-puzzle" onclick="App.openPuzzle()">
         <span class="gc-icon">🧩</span><span class="gc-title">퍼즐</span>
@@ -158,7 +158,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
           <span class="duo-banner-title">오늘의 15분 수학</span>
           <span class="duo-banner-desc">학년별 단원 개념 + 문제 12개 + 틀린 문제 복습 · 연속 학습 기록</span>
         </span>
-        <span class="duo-banner-badge">NEW · 하루 15분</span>
+        <span class="duo-banner-badge">하루 15분</span>
       </button>
       <button class="game-card gc-mathgrade" onclick="MathStudy.open()" aria-label="학년별 수학 열기">
         <span class="gc-icon">🎓</span>
@@ -166,11 +166,15 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
           <span class="duo-banner-title">학년별 수학</span>
           <span class="duo-banner-desc">예비 초등~초등 6학년 단원별 개념 배우기 · 난이도별 문제 풀기</span>
         </span>
-        <span class="duo-banner-badge">NEW · 학년·단원</span>
+        <span class="duo-banner-badge">학년·단원</span>
+      </button>
+      <button class="game-card gc-record" onclick="MathStudy.openRecord()" aria-label="학습 기록과 오답 노트 열기">
+        <span class="gc-icon">📚</span><span class="gc-title">학습 기록</span>
+        <span class="gc-desc">연속 학습일 · 단원별 별 · 틀린 문제 복습</span><span class="gc-badge">부모님도 봐요</span>
       </button>
       <button class="game-card gc-math" onclick="App.openMath()">
         <span class="gc-icon">🔢</span><span class="gc-title">수학 카드</span>
-        <span class="gc-desc">덧셈·뺄셈·곱셈 카드 연습</span><span class="gc-badge">단계별</span>
+        <span class="gc-desc">가볍게 카드로 덧셈·뺄셈·곱셈 연습</span><span class="gc-badge">단계별 연습</span>
       </button>
       <button class="game-card gc-eng" onclick="App.openEnglish()">
         <span class="gc-icon">🔤</span><span class="gc-title">영어 카드</span>
@@ -1105,6 +1109,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
       <div class="pm-line" id="pm-line1">🎮 놀이 0번 · 🍎 간식 0번 · 🏷️ 스티커 0개(전체)</div>
       <div class="pm-line" id="pm-line2">🎯 지금까지 미션 0개 · 모두 완료한 날 0일</div>
     </div>
+    <button class="gbtn gg" style="width:100%;padding:11px 0;font-size:.88rem;margin-bottom:8px;" onclick="Parent.closeMenu();MathStudy.openRecord()">📚 학습 기록 · 오답 노트 보기</button>
     <button class="gbtn gpk" onclick="Parent.closeMenu()">닫기</button>
   </div>
 </div>
@@ -1262,9 +1267,9 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 <script src="js/exhibit.js?v=83f0bcb0"></script>
 <script src="js/parent.js?v=6499d582"></script>
 <script src="js/duo.js?v=2bb2f3c7"></script>
-<script src="js/baduk.js?v=518b2e68"></script>
+<script src="js/baduk.js?v=d3d5c7fa"></script>
 <script src="js/merge.js?v=43cf5e8d"></script>
-<script src="js/math.js?v=341f3222"></script>
+<script src="js/math.js?v=f924ab86"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });
