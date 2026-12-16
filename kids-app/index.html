@@ -540,7 +540,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
       <div class="mem-diff-row">
         <button class="gbtn gg" style="padding:11px 13px;" onclick="Memory.begin(0)">😊 쉬움<br><small>4×3</small></button>
         <button class="gbtn go" style="padding:11px 13px;" onclick="Memory.begin(1)">🤔 보통<br><small>4×4</small></button>
-        <button class="gbtn gr" style="padding:11px 13px;" onclick="Memory.begin(2)">🔥 도전<br><small>5×4</small></button>
+        <button class="gbtn gr" style="padding:11px 13px;" onclick="Memory.begin(2)">🔥 도전<br><small>6×5</small></button>
       </div>
     </div>
     <div id="mem-game" style="display:none;flex-direction:column;align-items:center;width:100%;">
@@ -700,7 +700,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
       <div style="display:flex;gap:9px;flex-wrap:wrap;justify-content:center;">
         <button class="gbtn gg" style="padding:11px 14px;" onclick="Balloon.begin('easy')">😊 쉬움</button>
         <button class="gbtn go" style="padding:11px 14px;" onclick="Balloon.begin('normal')">🤔 보통</button>
-        <button class="gbtn gr" style="padding:11px 14px;" onclick="Balloon.begin('hard')">🔥 어려움</button>
+        <button class="gbtn gr" style="padding:11px 14px;" onclick="Balloon.begin('hard')">🔥 도전</button>
       </div>
     </div>
     <div id="bal-game" style="display:none;flex-direction:column;align-items:center;width:100%;flex:1;">
@@ -804,7 +804,7 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
       <div style="display:flex;gap:9px;flex-wrap:wrap;justify-content:center;">
         <button class="gbtn gg" style="padding:11px 14px;" onclick="Maze.begin(0)">😊 쉬움<br><small>9×9</small></button>
         <button class="gbtn go" style="padding:11px 14px;" onclick="Maze.begin(1)">🤔 보통<br><small>13×13</small></button>
-        <button class="gbtn gr" style="padding:11px 14px;" onclick="Maze.begin(2)">🔥 어려움<br><small>17×17</small></button>
+        <button class="gbtn gr" style="padding:11px 14px;" onclick="Maze.begin(2)">🔥 도전<br><small>19×19</small></button>
       </div>
     </div>
     <div id="maze-game" style="display:none;flex-direction:column;align-items:center;width:100%;">
@@ -1326,26 +1326,33 @@ addEventListener('unhandledrejection', function (e) { try { window.__errs.push('
 </div>
 
 <script src="js/data.js?v=b7c4ec98"></script>
+<script src="js/img-art-e.js?v=5c2aa2b6"></script>
 <script src="js/topics.js?v=5f3602fe"></script>
 <script src="js/core.js?v=9b29f62e"></script>
-<script src="js/draw.js?v=b2aa3181"></script>
-<script src="js/puzzle.js?v=31a5ec88"></script>
-<script src="js/fun.js?v=0e88ea87"></script>
-<script src="js/music.js?v=5583be97"></script>
-<script src="js/art.js?v=ba39b74a"></script>
+<script src="js/draw.js?v=0cc91d4d"></script>
+<script src="js/puzzle.js?v=90b99ee5"></script>
+<script src="js/img-balloon-sky.js?v=01894fba"></script>
+<script src="js/img-memory-cardback.js?v=7a62137f"></script>
+<script src="js/fun.js?v=9f59200a"></script>
+<script src="js/music.js?v=5be780eb"></script>
+<script src="js/art.js?v=cbfd7ca8"></script>
 <script src="js/learn.js?v=1ea1f4e9"></script>
-<script src="js/fishing.js?v=21358929"></script>
-<script src="js/pet.js?v=ef859fc2"></script>
+<script src="js/fishing.js?v=cdaf72d2"></script>
+<script src="js/pet.js?v=63d92ad7"></script>
 <script src="js/mission.js?v=ea4dd557"></script>
 <script src="js/life.js?v=ae7d7e69"></script>
-<script src="js/exhibit.js?v=83f0bcb0"></script>
+<script src="js/exhibit.js?v=e137c97a"></script>
 <script src="js/parent.js?v=6499d582"></script>
-<script src="js/duo.js?v=2bb2f3c7"></script>
-<script src="js/baduk.js?v=d3d5c7fa"></script>
-<script src="js/merge.js?v=43cf5e8d"></script>
+<script src="js/duo.js?v=ccecc03c"></script>
+<script src="js/baduk.js?v=82927c17"></script>
+<script src="js/img-fruit.js?v=f1b30ab5"></script>
+<script src="js/img-simon.js?v=ed873e31"></script>
+<script src="js/merge.js?v=97c0c8f9"></script>
 <script src="js/math.js?v=f924ab86"></script>
-<script src="js/arcade.js?v=85cc629b"></script>
-<script src="js/arcade2.js?v=45a4d5ef"></script>
+<script src="js/img-arcade-bg.js?v=62352d74"></script>
+<script src="js/arcade.js?v=103d91f5"></script>
+<script src="js/img-shadow-forest.js?v=9f65e98a"></script>
+<script src="js/arcade2.js?v=9cc577ea"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('./sw.js').catch(function () {}); });

@@ -1,6 +1,8 @@
-/* kids-app/js/puzzle.js — 🧩 퍼즐 (30스테이지)
-   그림 조각을 골라 빈 칸에 놓는 놀이. 원본 kids-app 의 퍼즐을 그대로 옮기고
-   소리·격려 문구를 다듬었습니다. */
+/* kids-app/js/puzzle.js — 🧩 퍼즐 (30스테이지 + 보너스 그림 4종)
+   그림 조각을 골라 빈 칸에 놓는 놀이.
+   난이도 3단계: 쉬움(5~6살·조각 적게·흐린 미리보기) / 보통(7살) /
+   도전(8~10살·조각 많게 최대 6×6·미리보기 끔·힌트 3번·점수 2배).
+   보너스 그림(31~34)은 생성 일러스트(js/img-puzzle.js)를 필요할 때 불러온다. */
 (function () {
   'use strict';
 
@@ -9,16 +11,64 @@
   var Util = window.Util;
   var App = window.App;
 
+  var DIFFS = {
+    easy:   { label: '쉬움', age: '5~6살',  delta: -1, ghost: true,  hints: 99, score: 10, desc: '조각 적게 · 흐린 그림 도움' },
+    normal: { label: '보통', age: '7살',    delta: 0,  ghost: true,  hints: 99, score: 10, desc: '기본 조각 수' },
+    hard:   { label: '도전', age: '8~10살', delta: 1,  ghost: false, hints: 3,  score: 20, desc: '조각 많게 · 미리보기 끔 · 힌트 3번 · 점수 2배' }
+  };
+  var EXTRA = [
+    { n: 31, grid: 5, subject: '숲속 소풍', emoji: '🦊', imgKey: 'forest' },
+    { n: 32, grid: 5, subject: '바닷속 성', emoji: '🐢', imgKey: 'sea' },
+    { n: 33, grid: 5, subject: '우주 여행', emoji: '🚀', imgKey: 'space' },
+    { n: 34, grid: 5, subject: '겨울 마을', emoji: '🐧', imgKey: 'winter' }
+  ];
+  function stageOf(k) { return k <= 30 ? P_STAGES[k - 1] : EXTRA[k - 31]; }
+  function diffOf() { return DIFFS[diff] || DIFFS.normal; }
+  function gridFor(stage) {
+    return Math.max(2, Math.min(6, stage.grid + diffOf().delta));
+  }
+
   var curStage = 1, px = 80, sc = 0, el = 0, tid = null, sel = null, bd = [],
     hintUsed = false, big = null, errCnt = 0, n = 2, ghostOn = true;
   var pendingRestore = null, playing = false;
+  var diff = (App.SD.puzzleDiff && DIFFS[App.SD.puzzleDiff]) ? App.SD.puzzleDiff : 'normal';
+  var hintLeft = 99;
+
+  /* 난이도 선택 UI 스타일 (공통 style.css 를 건드리지 않고 주입) */
+  (function injectStyle() {
+    if (document.getElementById('puzzle-d-style')) return;
+    var st = document.createElement('style');
+    st.id = 'puzzle-d-style';
+    st.textContent =
+      '.p-diff-row{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:2px 0 4px;}' +
+      '.p-diff-btn{font-family:Jua,sans-serif;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);' +
+      'color:#fff;border-radius:14px;padding:8px 13px;font-size:.86rem;cursor:pointer;line-height:1.25;min-height:48px;}' +
+      '.p-diff-btn small{display:block;font-size:.62rem;opacity:.75;}' +
+      '.p-diff-btn.on{background:linear-gradient(135deg,#FFD93D,#FF9800);color:#5a3e00;border-color:#fff;}' +
+      '.p-diff-desc{text-align:center;color:rgba(255,255,255,.65);font-size:.7rem;margin-bottom:6px;font-family:Jua,sans-serif;}' +
+      '.p-stage-grid{font-size:.52rem;opacity:.75;}';
+    document.head.appendChild(st);
+  })();
+
+  var imgLoading = null;
+  function ensurePuzzleImg(cb) {
+    if (window.PUZZLE_IMG) { cb(true); return; }
+    if (imgLoading) { imgLoading.push(cb); return; }
+    imgLoading = [cb];
+    var s = document.createElement('script');
+    s.src = 'js/img-puzzle.js';
+    s.onload = function () { var q = imgLoading; imgLoading = null; q.forEach(function (f) { f(!!window.PUZZLE_IMG); }); };
+    s.onerror = function () { var q = imgLoading; imgLoading = null; q.forEach(function (f) { f(false); }); };
+    document.head.appendChild(s);
+  }
 
   /* ── 💾 이어하기: 맞춘 조각·점수·시간을 자동 저장 ── */
   function placedCount() { return bd.filter(function (v) { return v !== -1; }).length; }
   function persistPuzzle() {
     if (!playing || placedCount() === 0) return;
     App.Resume.save('puzzle', {
-      stage: curStage, bd: bd, sc: sc, err: errCnt, el: el, hintUsed: hintUsed
+      stage: curStage, bd: bd, sc: sc, err: errCnt, el: el, hintUsed: hintUsed,
+      diff: diff, hintLeft: hintLeft, ghostOn: ghostOn
     });
   }
   function savedPuzzle() {
@@ -33,10 +83,42 @@
   function clearTimer() { clearInterval(tid); tid = null; }
 
   function showMap() {
+    persistPuzzle();
+    clearTimer();
+    playing = false;
     $id('p-stage-map').style.display = 'flex';
     $id('p-loading').style.display = 'none';
     $id('p-game').style.display = 'none';
     buildMap();
+  }
+
+  function setDiff(d) {
+    if (!DIFFS[d]) return;
+    diff = d;
+    App.SD.puzzleDiff = d;
+    App.writeSave();
+    buildMap();
+  }
+
+  function diffRow() {
+    var wrap = document.createElement('div');
+    var row = document.createElement('div');
+    row.className = 'p-diff-row';
+    Object.keys(DIFFS).forEach(function (key) {
+      var d = DIFFS[key];
+      var b = document.createElement('button');
+      b.className = 'p-diff-btn' + (key === diff ? ' on' : '');
+      b.innerHTML = (key === 'easy' ? '🌿 ' : key === 'normal' ? '🌊 ' : '🔥 ') + d.label +
+        '<small>' + d.age + '</small>';
+      b.onclick = function () { setDiff(key); };
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+    var desc = document.createElement('div');
+    desc.className = 'p-diff-desc';
+    desc.textContent = diffOf().label + ' · ' + diffOf().desc;
+    wrap.appendChild(desc);
+    return wrap;
   }
 
   function buildMap() {
@@ -46,6 +128,7 @@
     var map = $id('p-stage-map');
     map.innerHTML = '';
     setText('p-stage-title', '🧩 퍼즐');
+    map.appendChild(diffRow());
     P_WORLDS.forEach(function (world) {
       var wl = document.createElement('div');
       wl.className = 'p-world-label';
@@ -66,7 +149,8 @@
           btn.disabled = true;
         } else {
           var ss = cleared ? Util.stars(st) : '';
-          btn.innerHTML = '<span class="p-stage-icon">' + stage.emoji + '</span><span class="p-stage-num">' + sn + '단계</span><span class="p-stage-stars">' + ss + '</span>';
+          var g = gridFor(stage);
+          btn.innerHTML = '<span class="p-stage-icon">' + stage.emoji + '</span><span class="p-stage-num">' + sn + '단계</span><span class="p-stage-grid">' + g + '×' + g + '</span><span class="p-stage-stars">' + ss + '</span>';
           btn.onclick = function () { selectStage(sn); };
         }
         row.appendChild(btn);
@@ -78,9 +162,32 @@
       });
       map.appendChild(row);
     });
+    /* 🎁 보너스 그림: 잠금 없이 바로 도전하는 생성 일러스트 4종 */
+    var bl = document.createElement('div');
+    bl.className = 'p-world-label';
+    bl.style.color = '#FFD93D';
+    bl.textContent = '🎁 보너스 그림';
+    map.appendChild(bl);
+    var brow = document.createElement('div');
+    brow.className = 'p-stage-row';
+    EXTRA.forEach(function (stage) {
+      var sn = stage.n;
+      var cleared = SD.pCleared[sn];
+      var st = SD.pStars[sn] || 0;
+      var g = gridFor(stage);
+      var btn = document.createElement('button');
+      btn.className = 'p-stage-btn ' + (cleared ? 'cleared' : 'available');
+      btn.innerHTML = '<span class="p-stage-icon">' + stage.emoji + '</span><span class="p-stage-num">' +
+        stage.subject + '</span><span class="p-stage-grid">' + g + '×' + g + '</span><span class="p-stage-stars">' +
+        (cleared ? Util.stars(st) : '') + '</span>';
+      btn.onclick = function () { selectStage(sn); };
+      brow.appendChild(btn);
+    });
+    map.appendChild(brow);
   }
 
-  function cacheKey(k) { return 'pimg_v2_' + k; }
+  /* v3: 격자선을 굽지 않은 원본만 캐시한다(난이도마다 조각 수가 달라서) */
+  function cacheKey(k) { return 'pimg_v3_' + k; }
 
   function selectStage(k, opts) {
     opts = opts || {};
@@ -97,22 +204,45 @@
       }
     }
     if (!pendingRestore) App.Resume.clear('puzzle');
+    /* 이어하기는 저장 당시 난이도 그대로 복원한다(조각 수가 맞아야 함) */
+    if (pendingRestore && pendingRestore.diff && DIFFS[pendingRestore.diff]) {
+      diff = pendingRestore.diff;
+      App.SD.puzzleDiff = diff;
+    }
     curStage = k;
-    var stage = P_STAGES[k - 1];
-    n = stage.grid;
+    var stage = stageOf(k);
+    n = gridFor(stage);
+    if (pendingRestore && pendingRestore.bd.length !== n * n) {
+      /* 예전 세이브처럼 조각 수가 안 맞으면 낡은 이어하기를 버리고 새로 시작 */
+      pendingRestore = null;
+      App.Resume.clear('puzzle');
+    }
+    ghostOn = diffOf().ghost;
     var T = Math.min(window.innerWidth, 420) - 32;
     $id('p-stage-map').style.display = 'none';
     $id('p-loading').style.display = 'flex';
     $id('p-game').style.display = 'none';
     $id('p-loading-sub').textContent = stage.subject + ' 이미지 불러오는 중...';
-    var cached = null;
-    try { cached = localStorage.getItem(cacheKey(k)); } catch (e) {}
     var done = function () {
       $id('p-loading').style.display = 'none';
       $id('p-game').style.display = 'flex';
-      setText('p-stage-title', '스테이지 ' + k + ' — ' + stage.subject);
+      setText('p-stage-title', (k <= 30 ? '스테이지 ' + k : '보너스') + ' — ' + stage.subject +
+        ' · ' + diffOf().label + ' ' + n + '×' + n);
       startGame();
     };
+    if (stage.imgKey) {
+      ensurePuzzleImg(function (ok) {
+        var uri = ok && window.PUZZLE_IMG[stage.imgKey];
+        if (!uri) { drawFallback(stage, T); done(); return; }
+        loadFromURL(uri, T, k).then(function (loaded) {
+          if (!loaded) drawFallback(stage, T);
+          done();
+        }, function () { drawFallback(stage, T); done(); });
+      });
+      return;
+    }
+    var cached = null;
+    try { cached = localStorage.getItem(cacheKey(k)); } catch (e) {}
     if (cached) {
       loadFromCache(cached, T).then(done, done);
     } else {
@@ -136,8 +266,12 @@
         var s = Math.min(img.naturalWidth, img.naturalHeight);
         var ox = (img.naturalWidth - s) / 2, oy = (img.naturalHeight - s) / 2;
         ctx.drawImage(img, ox, oy, s, s, 0, 0, T, T);
+        /* 격자선은 캐시에 굽지 않는다 — 난이도마다 조각 수가 다르다.
+           보너스 그림(data URI)은 이미 로컬이라 캐시하지 않는다. */
+        if (url.indexOf('data:') !== 0) {
+          try { localStorage.setItem(cacheKey(k), big.toDataURL('image/jpeg', 0.85)); } catch (e) {}
+        }
         addGridLines(ctx, T);
-        try { localStorage.setItem(cacheKey(k), big.toDataURL('image/jpeg', 0.85)); } catch (e) {}
         resolve(true);
       };
       img.onerror = function () { clearTimeout(timer); resolve(false); };
@@ -190,32 +324,49 @@
 
   function startGame() {
     hintUsed = false; sel = null; sc = 0; el = 0; errCnt = 0;
+    hintLeft = diffOf().hints;
     clearTimer();
     ['p-tm', 'p-sc', 'p-err'].forEach(function (id) { setText(id, '0'); });
     tid = setInterval(function () { el++; setText('p-tm', String(el)); }, 1000);
-    var vw = window.innerWidth, vh = window.innerHeight;
-    var usedH = 48 + 30 + 50 + 40;
-    var availH = vh - usedH;
+    var vw = Math.min(window.innerWidth, 440), vh = window.innerHeight;
+    /* 보드 + 조각 쟁반까지 한 화면에 들어가게 조각 크기를 줄여 맞춘다 */
     var boardAreaW = vw - 80 - 32;
-    px = Math.max(34, Math.min(Math.floor(boardAreaW / n), Math.floor(availH / n), 100));
-    var prevSz = Math.min(px * 1.1, 70);
+    px = Math.min(Math.floor(boardAreaW / n), 92);
+    function totalH(p) {
+      var perRow = Math.max(1, Math.floor((vw - 34) / (p + 4)));
+      var trayRows = Math.ceil(n * n / perRow);
+      return 48 + (n * p + (n - 1) * 4 + 17) + 24 + (trayRows * (p + 4) + 17) + 44 + 20;
+    }
+    while (px > 30 && totalH(px) > vh) px -= 2;
+    px = Math.max(30, px);
+    var ghostBtn = $id('p-ghost-btn');
+    if (ghostBtn) ghostBtn.textContent = ghostOn ? '👀미리보기 끄기' : '👀미리보기 켜기';
+    var prevSz = Math.min(px * 1.1, 64);
     var pv = $id('p-prev-canvas');
     if (pv) {
       pv.width = prevSz; pv.height = prevSz;
       pv.style.width = prevSz + 'px'; pv.style.height = prevSz + 'px';
       pv.getContext('2d').drawImage(big, 0, 0, prevSz, prevSz);
     }
+    var restoring = pendingRestore && pendingRestore.stage === curStage &&
+      pendingRestore.bd.length === n * n;
+    if (restoring && typeof pendingRestore.ghostOn === 'boolean') {
+      ghostOn = pendingRestore.ghostOn;
+      if (ghostBtn) ghostBtn.textContent = ghostOn ? '👀미리보기 끄기' : '👀미리보기 켜기';
+    }
     mkBoard();
     mkTray();
     playing = true;
-    if (pendingRestore && pendingRestore.stage === curStage && pendingRestore.bd.length === n * n) {
+    if (restoring) {
       var d = pendingRestore;
       sc = d.sc || 0; errCnt = d.err || 0; el = d.el || 0; hintUsed = !!d.hintUsed;
+      if (typeof d.hintLeft === 'number') hintLeft = d.hintLeft;
       setText('p-sc', String(sc)); setText('p-err', String(errCnt)); setText('p-tm', String(el));
       d.bd.forEach(function (pid, idx) { if (pid === idx) placeOn(idx, pid); });
       guide('💾 이어서 해요! ' + placedCount() + '조각 맞춘 곳부터예요.');
     } else {
-      guide('조각을 먼저 선택해 주세요!');
+      guide(diffOf().label + ' ' + n + '×' + n + ' · 조각을 먼저 선택해 주세요!' +
+        (ghostOn ? '' : ' 미리보기 없이 도전! 💪'));
     }
     pendingRestore = null;
   }
@@ -291,7 +442,7 @@
       placeOn(idx, pid);
       flash('pcell-' + idx, 'cf');
       sparkleCell(idx);
-      sc += hintUsed ? 5 : 10;
+      sc += hintUsed ? Math.round(diffOf().score / 2) : diffOf().score;
       setText('p-sc', String(sc));
       Util.beep('ok');
       clrSel(); clrHL();
@@ -355,6 +506,7 @@
       }
     }
     guide(ghostOn ? '👀 흐린 그림을 보고 맞춰요!' : '💪 미리보기 없이 도전!');
+    persistPuzzle();
   }
 
   function chkWin() {
@@ -367,7 +519,10 @@
     if (!SD.pStars) SD.pStars = {};
     if (!SD.pTotalSc) SD.pTotalSc = 0;
     SD.pCleared[curStage] = true;
-    var st = errCnt === 0 ? 3 : errCnt <= 3 ? 2 : 1;
+    /* 도전은 힌트를 아낄수록 별이 많다 */
+    var st = diff === 'hard'
+      ? (errCnt === 0 && !hintUsed ? 3 : errCnt <= 4 ? 2 : 1)
+      : (errCnt === 0 ? 3 : errCnt <= 3 ? 2 : 1);
     if ((SD.pStars[curStage] || 0) < st) SD.pStars[curStage] = st;
     SD.pTotalSc += sc;
     SD.puzzleDone = (SD.puzzleDone || 0) + 1;
@@ -380,11 +535,12 @@
       Util.beep('win');
       setText('ov-e', '🎉');
       setText('ov-s', Util.stars(st));
-      setText('ov-t', '스테이지 ' + curStage + ' 완성!');
-      setText('ov-m', el + '초 · 오류' + errCnt + '회 · ' + sc + '점');
+      var stageName = curStage <= 30 ? '스테이지 ' + curStage : stageOf(curStage).subject;
+      setText('ov-t', stageName + ' 완성!');
+      setText('ov-m', diffOf().label + ' ' + n + '×' + n + ' · ' + el + '초 · 오류' + errCnt + '회 · ' + sc + '점');
       var btns = $id('ov-btns');
       btns.innerHTML = '';
-      if (curStage < 30) {
+      if (curStage < 34) {
         var b1 = document.createElement('button');
         b1.className = 'gbtn gg';
         b1.textContent = '다음 ▶';
@@ -403,7 +559,7 @@
       btns.appendChild(b3);
       $id('overlay').classList.add('show');
       setTimeout(function () {
-        App.earnReward('🧩', '스테이지 ' + curStage + ' 완성! ' + Util.stars(st));
+        App.earnReward('🧩', stageName + ' 완성! (' + diffOf().label + ') ' + Util.stars(st));
       }, 300);
     }, 400);
   }
@@ -417,6 +573,13 @@
   }
 
   function hint() {
+    if (!playing) return;
+    if (hintLeft <= 0) {
+      guide('💡 힌트를 다 썼어요! 완성 그림을 보고 찾아봐요 💪');
+      Util.beep('ng');
+      return;
+    }
+    hintLeft--;
     hintUsed = true;
     persistPuzzle();
     for (var i = 0; i < n * n; i++) {
@@ -429,7 +592,8 @@
             on = !on; cnt++;
             if (cnt > 9) { clearInterval(t); pe.style.outline = ''; }
           }, 160);
-          guide('💡 노란 테두리 조각이 힌트!');
+          guide('💡 노란 테두리 조각이 힌트!' +
+            (diffOf().hints < 99 ? ' (힌트 ' + hintLeft + '번 남음)' : ''));
         }
         break;
       }
@@ -478,10 +642,12 @@
     showMap();
     var d = savedPuzzle();
     if (d) {
-      var stage = P_STAGES[d.stage - 1];
+      var stage = stageOf(d.stage);
       App.Resume.ask({
         emoji: '🧩', title: '이어서 할까요?',
-        summary: '퍼즐 ' + d.stage + '단계' + (stage ? ' · ' + stage.subject : '') + ' · ' +
+        summary: '퍼즐 ' + (d.stage <= 30 ? d.stage + '단계' : '보너스') +
+          (stage ? ' · ' + stage.subject : '') +
+          (d.diff && DIFFS[d.diff] ? ' · ' + DIFFS[d.diff].label : '') + ' · ' +
           d.bd.filter(function (v) { return v !== -1; }).length + '/' + d.bd.length + '조각 맞췄어요',
         onResume: function () { selectStage(d.stage); },
         onNew: function () { App.Resume.clear('puzzle'); showMap(); }
@@ -498,7 +664,12 @@
   }
 
   window.Puzzle = { open: open, showMap: showMap, hint: hint, shuffleTray: shuffleTray, restart: restart, toggleGhost: toggleGhost,
-    _qa: function () { return { stage: curStage, placed: placedCount(), sc: sc, err: errCnt, playing: playing }; } };
+    setDiff: setDiff,
+    _qa: function () {
+      return { stage: curStage, placed: placedCount(), sc: sc, err: errCnt, playing: playing,
+        diff: diff, n: n, px: px, hintLeft: hintLeft, ghostOn: ghostOn };
+    },
+    _select: selectStage };
   App.openPuzzle = open;
   App.onLeave.push(clearTimer);
   App.Resume.onFlush(persistPuzzle);

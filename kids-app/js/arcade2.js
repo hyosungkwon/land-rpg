@@ -4,6 +4,7 @@
    기존 아케이드(arcade.js)와 같은 #arcade 화면(캔버스 360×440 논리 좌표,
    오버레이·큰 터치 버튼·HUD)을 공유한다. 한 번에 한 게임만 돌도록
    서로의 stop()을 불러 주고, 🔊 안내 듣기는 현재 게임 안내를 읽는다.
+   난이도는 쉬움(5~6살)/보통(7살·기본)/도전(8~10살) 3단계로 통일했다.
    최고 기록은 SD.arcadeBest[id], 난이도는 SD.arcadeDiff[id]에 쌓이고
    (숫자 누르기만 시간 기록이라 SD.numtapBest[난이도]에 따로 둔다),
    블록 쌓기 진행 중 판은 SD.resume['arc2-blocks']에 자동 저장된다. */
@@ -37,7 +38,19 @@
     if (!App.SD.arcadeDiff) App.SD.arcadeDiff = {};
     App.SD.arcadeDiff[id] = d; App.writeSave();
   }
-  function curDiff(meta) { return diffOf(meta.id, meta.diffs ? meta.diffs[0].id : 'normal'); }
+  function curDiff(meta) {
+    var d = diffOf(meta.id, 'normal');
+    if (meta.diffs && !meta.diffs.some(function (x) { return x.id === d; })) d = 'normal';
+    return d;
+  }
+  /* 난이도 버튼 연령 힌트(<small>) 스타일 — 공통 CSS를 건드리지 않고 주입 */
+  (function injectDiffStyle() {
+    try {
+      var st = document.createElement('style');
+      st.textContent = '.arc-diff-btn small{display:block;font-size:.68rem;opacity:.85;margin-top:1px;}';
+      document.head.appendChild(st);
+    } catch (e) {}
+  })();
 
   function setHud(score, extra) {
     var meta = GAMES[curId];
@@ -332,7 +345,9 @@
   var GAMES = {};
   function def(meta) { GAMES[meta.id] = meta; }
   var DIFFS3 = [
-    { id: 'easy', label: '😊 쉬움' }, { id: 'normal', label: '🤔 보통' }, { id: 'hard', label: '🔥 어려움' }
+    { id: 'easy', label: '😊 쉬움<small>5~6살</small>' },
+    { id: 'normal', label: '🤔 보통<small>7살</small>' },
+    { id: 'hard', label: '🔥 도전<small>8~10살</small>' }
   ];
 
   /* ═════════ 🧱 블록 쌓기 (테트리스 방식) ═════════ */
@@ -346,7 +361,8 @@
       { id: 'left', label: '◀', aria: '왼쪽으로' },
       { id: 'right', label: '▶', aria: '오른쪽으로' },
       { id: 'rotate', label: '🔄 돌리기', aria: '블록 돌리기', wide: true },
-      { id: 'down', label: '⬇ 내리기', aria: '빨리 내리기', wide: true }
+      { id: 'down', label: '⬇ 내리기', aria: '빨리 내리기', wide: true },
+      { id: 'drop', label: '⏬ 쿵!', aria: '한 번에 내리기', wide: true }
     ],
     create: function (A) {
       var COLS = 10, ROWS = 18, CELL = 21, OX = 14, OY = 34;
@@ -365,11 +381,14 @@
       };
       var TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
       var LINE_PTS = [0, 100, 250, 450, 700];
-      var BASE = { easy: 1.15, normal: 0.92, hard: 0.72 };
+      /* 도전은 8~10살이 해도 긴장되게 확실히 빠르게(0.55초/칸→단계마다 ×0.84) */
+      var BASE = { easy: 1.2, normal: 0.85, hard: 0.55 };
+      var LEVEL_F = { easy: 0.92, normal: 0.88, hard: 0.84 };
+      var MIN_IV = { easy: 0.45, normal: 0.32, hard: 0.16 };
 
       var board = [], piece = null, nextType = null, bag = [];
       var score = 0, lines = 0, level = 1, playing = false;
-      var fallT = 0, softHeld = false, curDiffId = 'easy', flashRows = [], flashT = 0;
+      var fallT = 0, softHeld = false, curDiffId = 'normal', flashRows = [], flashT = 0, combo = 0;
 
       function emptyBoard() {
         var b = [];
@@ -422,7 +441,8 @@
       }
       function interval() {
         var base = BASE[curDiffId] || BASE.easy;
-        var iv = Math.max(0.26, base * Math.pow(0.87, level - 1));
+        var iv = Math.max(MIN_IV[curDiffId] || 0.32,
+          base * Math.pow(LEVEL_F[curDiffId] || 0.88, level - 1));
         if (softHeld || A.keys.down) iv = Math.min(iv, 0.045);
         return iv;
       }
@@ -435,7 +455,7 @@
         if (!score && !boardHas()) return; // 막 시작한 판은 이어하기를 묻지 않는다
         App.Resume.save('arc2-blocks', {
           board: board, piece: piece, nextType: nextType, bag: bag,
-          score: score, lines: lines, level: level, diff: curDiffId
+          score: score, lines: lines, level: level, diff: curDiffId, combo: combo
         });
       }
       function saved() {
@@ -466,6 +486,8 @@
           if (board[y].every(function (c) { return !!c; })) full.push(y);
         }
         if (full.length) {
+          combo++;
+          if (combo >= 2) score += 50 * (combo - 1); /* 연속 지우기 콤보 보너스 */
           flashRows = full.slice(); flashT = 0.35;
           board = board.filter(function (_, yy) { return full.indexOf(yy) < 0; });
           while (board.length < ROWS) {
@@ -474,18 +496,21 @@
           }
           lines += full.length;
           score += LINE_PTS[Math.min(4, full.length)];
-          var newLevel = 1 + Math.floor(lines / 5);
+          var newLevel = 1 + Math.floor(lines / (curDiffId === 'hard' ? 4 : 5));
           if (newLevel > level) {
             level = newLevel;
             A.guide('🎉 ' + level + '단계! 블록이 조금 빨라져요!');
           } else {
-            A.guide(full.length >= 2
-              ? '🎉 한 번에 ' + full.length + '줄! 대단해요!'
-              : '✨ 한 줄 지웠어요! 잘했어요!');
+            A.guide(combo >= 2
+              ? '🔥 ' + combo + '연속 콤보! 보너스 +' + (50 * (combo - 1)) + '점!'
+              : full.length >= 2
+                ? '🎉 한 번에 ' + full.length + '줄! 대단해요!'
+                : '✨ 한 줄 지웠어요! 잘했어요!');
           }
           A.beep(full.length >= 3 ? 'win' : 'combo');
           if (full.length >= 3) A.confetti();
         } else {
+          combo = 0;
           A.beep('ok');
         }
         hud();
@@ -538,8 +563,11 @@
         }
         ctx.fillStyle = COLORS[type];
         A.rr(ctx, x + 1, y + 1, CELL - 2, CELL - 2, 5); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,.45)';
+        ctx.fillStyle = 'rgba(0,0,0,.18)';
+        A.rr(ctx, x + 2, y + CELL - 6, CELL - 4, 4, 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.5)';
         A.rr(ctx, x + 3, y + 3, CELL - 6, 6, 3); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + CELL - 6, y + 6, 1.8, 0, 7); ctx.fill();
       }
 
       return {
@@ -557,14 +585,14 @@
             piece = { type: d.piece.type, rot: d.piece.rot || 0, x: d.piece.x, y: d.piece.y };
             nextType = d.nextType;
             bag = Array.isArray(d.bag) ? d.bag.filter(function (t) { return SHAPES[t]; }) : [];
-            score = d.score || 0; lines = d.lines || 0; level = d.level || 1;
+            score = d.score || 0; lines = d.lines || 0; level = d.level || 1; combo = d.combo || 0;
             curDiffId = BASE[d.diff] ? d.diff : A.diff();
             playing = true; fallT = 0;
             A.guide('🧱 이어서 쌓아요! ' + lines + '줄 지운 판이에요.');
           } else {
             App.Resume.clear('arc2-blocks');
             board = emptyBoard(); bag = []; nextType = null;
-            score = 0; lines = 0; level = 1; curDiffId = A.diff();
+            score = 0; lines = 0; level = 1; combo = 0; curDiffId = A.diff();
             playing = true;
             spawn();
             A.guide('🧱 블록을 움직여 한 줄을 가득 채워요!');
@@ -577,6 +605,7 @@
           if (id === 'left') move(-1);
           else if (id === 'right') move(1);
           else if (id === 'rotate') rotate();
+          else if (id === 'drop') hardDrop();
         },
         onTap: function () { rotate(); },
         onSwipe: function (dir) {
@@ -658,11 +687,12 @@
           A.text(ctx, '◀ ▶ 움직이기', PX + 52, 286, 14, 'rgba(255,255,255,.85)');
           A.text(ctx, '톡 누르면 돌리기', PX + 52, 312, 14, 'rgba(255,255,255,.85)');
           A.text(ctx, '쓱 내리면 쿵!', PX + 52, 338, 14, 'rgba(255,255,255,.85)');
+          if (combo >= 2) A.text(ctx, '🔥 ' + combo + '콤보', PX + 52, 256, 18, '#ffcc80');
           if (!piece && !playing) A.emoji(ctx, '🧱', OX + COLS * CELL / 2, H / 2, 60);
         },
         _qa: function () {
           return {
-            id: 'blocks', score: score, lines: lines, level: level, playing: playing,
+            id: 'blocks', score: score, lines: lines, level: level, combo: combo, diff: curDiffId, playing: playing,
             board: board.map(function (r) { return r.slice(); }),
             piece: piece ? {
               type: piece.type, rot: piece.rot, x: piece.x, y: piece.y,
@@ -688,35 +718,95 @@
     ],
     create: function (A) {
       var RX = 42, RW = 276, PY = 382;
+      /* 도전: 속도·출현 간격 상향 + 2단계부터 두 대가 나란히(사이로 빠져나가기) */
       var BASE = {
-        easy: { speed: 150, spawn: 1.2 },
-        normal: { speed: 185, spawn: 1.0 },
-        hard: { speed: 225, spawn: 0.85 }
+        easy: { speed: 135, spawn: 1.35, pair: false },
+        normal: { speed: 185, spawn: 0.95, pair: false },
+        hard: { speed: 250, spawn: 0.72, pair: true }
       };
-      var OBS_EM = ['🚙', '🚕', '🚚', '🚌', '🚓'];
+      /* 이모지 차는 기기마다 바라보는 방향이 달라(실기기 미확인) 위에서 본 차를 직접 그린다.
+         앞유리·전조등이 앞쪽이라 방향이 항상 분명하다. */
+      var OBS_KINDS = [
+        { kind: 'car', col: '#42a5f5' }, { kind: 'taxi', col: '#fdd835' },
+        { kind: 'truck', col: '#8d6e63' }, { kind: 'bus', col: '#66bb6a' },
+        { kind: 'police', col: '#eceff1' }, { kind: 'car', col: '#ab47bc' }
+      ];
       var px = 180, targetX = null, held = {};
       var obs = [], stars = [], pops = [];
       var score = 0, lives = 3, level = 1, elapsed = 0, playing = false;
       var spawnT = 0.6, starT = 1.6, inv = 0, scroll = 0, base = BASE.easy;
 
-      function speed() { return base.speed + Math.min(170, (level - 1) * 24); }
+      function speed() { return base.speed + Math.min(200, (level - 1) * 28); }
       function hud() { A.hud(score, '❤️ ' + lives + ' · ' + level + '단계'); }
       function clampX(x) { return Math.max(RX + 26, Math.min(RX + RW - 26, x)); }
-      function spawnObs() {
-        // 막 나온 차와 겹치지 않게, 길 전체가 막히지 않도록 한 대씩만 낸다
-        if (obs.some(function (o) { return o.y < 64; })) return;
-        obs.push({
-          x: RX + 30 + Math.random() * (RW - 60), y: -44,
-          em: OBS_EM[Math.floor(Math.random() * OBS_EM.length)], passed: false
-        });
+      function mkObs(x) {
+        var k = OBS_KINDS[Math.floor(Math.random() * OBS_KINDS.length)];
+        var big = k.kind === 'truck' || k.kind === 'bus';
+        return { x: x, y: -52, kind: k.kind, col: k.col, w: big ? 48 : 44, h: big ? 86 : 72, passed: false };
       }
-      function carEmoji(ctx, em, x, y, size, up) {
+      function spawnObs() {
+        // 막 나온 차와 겹치지 않게 낸다. 도전 2단계부터는 가끔 두 대가 나란히 오되
+        // 가운데에 빠져나갈 틈(차 한 대 반 너비)을 꼭 남긴다.
+        if (obs.some(function (o) { return o.y < 70; })) return;
+        if (base.pair && level >= 2 && Math.random() < 0.45) {
+          var gapC = RX + 78 + Math.random() * (RW - 156);
+          obs.push(mkObs(gapC - 82), mkObs(gapC + 82));
+        } else {
+          obs.push(mkObs(RX + 32 + Math.random() * (RW - 64)));
+        }
+      }
+      /* 위에서 본 자동차: up=true면 위쪽이 앞(내 차), false면 아래쪽이 앞(오는 차) */
+      function drawCar(ctx, x, y, w, h, col, kind, up) {
         ctx.save();
         ctx.translate(x, y);
-        ctx.rotate(up ? Math.PI / 2 : -Math.PI / 2);
-        ctx.font = size + 'px serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(em, 0, 0);
+        if (!up) ctx.rotate(Math.PI);
+        ctx.fillStyle = 'rgba(0,0,0,.25)';
+        A.rr(ctx, -w / 2 + 2, -h / 2 + 4, w, h, 12); ctx.fill();
+        ctx.fillStyle = '#263238'; /* 바퀴 */
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (s) {
+          A.rr(ctx, s[0] * (w / 2 - 3) - 4, s[1] * (h / 2 - 16) - 8, 8, 16, 3); ctx.fill();
+        });
+        ctx.fillStyle = col; /* 차체 */
+        A.rr(ctx, -w / 2, -h / 2, w, h, 13); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 2;
+        A.rr(ctx, -w / 2, -h / 2, w, h, 13); ctx.stroke();
+        if (kind === 'truck') {
+          ctx.fillStyle = '#fff8e1';
+          A.rr(ctx, -w / 2 + 4, -h / 2 + 22, w - 8, h - 30, 5); ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,.2)';
+          A.rr(ctx, -w / 2 + 4, -h / 2 + 22, w - 8, h - 30, 5); ctx.stroke();
+        } else if (kind === 'bus') {
+          ctx.fillStyle = '#b3e5fc';
+          for (var i = 0; i < 4; i++) { A.rr(ctx, -w / 2 + 5, -h / 2 + 20 + i * 15, w - 10, 10, 3); ctx.fill(); }
+        } else {
+          ctx.fillStyle = '#b3e5fc'; /* 앞유리(앞쪽) */
+          A.rr(ctx, -w / 2 + 6, -h / 2 + 13, w - 12, 15, 6); ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,.16)'; /* 지붕 */
+          A.rr(ctx, -w / 2 + 6, -h / 2 + 31, w - 12, h - 52, 7); ctx.fill();
+          ctx.fillStyle = '#90caf9'; /* 뒷유리 */
+          A.rr(ctx, -w / 2 + 7, h / 2 - 19, w - 14, 10, 5); ctx.fill();
+          if (kind === 'taxi') {
+            ctx.fillStyle = '#fff59d';
+            A.rr(ctx, -11, -8, 22, 13, 4); ctx.fill();
+            A.text(ctx, '택시', 0, -1, 10, '#5d4037');
+          } else if (kind === 'police') {
+            ctx.fillStyle = '#283593';
+            ctx.fillRect(-w / 2 + 3, -4, w - 6, 9);
+            ctx.fillStyle = '#e53935'; A.rr(ctx, -14, -13, 12, 8, 3); ctx.fill();
+            ctx.fillStyle = '#1e88e5'; A.rr(ctx, 2, -13, 12, 8, 3); ctx.fill();
+          } else if (kind === 'player') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-4, -h / 2 + 4, 8, h - 8);
+          }
+        }
+        ctx.fillStyle = '#fff9c4'; /* 전조등 = 앞쪽 표시 */
+        ctx.beginPath();
+        ctx.arc(-w / 2 + 9, -h / 2 + 5, 4, 0, 7);
+        ctx.arc(w / 2 - 9, -h / 2 + 5, 4, 0, 7);
+        ctx.fill();
+        ctx.fillStyle = '#ef5350'; /* 후미등 */
+        ctx.fillRect(-w / 2 + 5, h / 2 - 5, 8, 4);
+        ctx.fillRect(w / 2 - 13, h / 2 - 5, 8, 4);
         ctx.restore();
       }
 
@@ -738,7 +828,7 @@
         update: function (dt) {
           if (!playing) return;
           elapsed += dt;
-          var newLevel = 1 + Math.floor(elapsed / 18);
+          var newLevel = 1 + Math.floor(elapsed / 15);
           if (newLevel > level) {
             level = newLevel;
             A.guide('🎉 ' + level + '단계! 조금 빨라져요!');
@@ -760,7 +850,7 @@
           spawnT -= dt;
           if (spawnT <= 0) {
             spawnObs();
-            spawnT = base.spawn * (0.8 + Math.random() * 0.5) * Math.max(0.62, 1 - (level - 1) * 0.07);
+            spawnT = base.spawn * (0.8 + Math.random() * 0.5) * Math.max(0.55, 1 - (level - 1) * 0.08);
           }
           starT -= dt;
           if (starT <= 0) {
@@ -770,10 +860,15 @@
 
           obs = obs.filter(function (o) {
             o.y += sp * dt;
-            if (!o.passed && o.y > PY + 52) {
-              o.passed = true; score += 10; hud();
+            if (!o.passed && o.y > PY + 58) {
+              o.passed = true;
+              if (Math.abs(o.x - px) < 80) { /* 아슬아슬하게 피하면 보너스 */
+                score += 15;
+                pops.push({ x: px, y: PY - 58, text: '아슬아슬 +15!', col: '#ef6c00', t: 0.9 });
+              } else score += 10;
+              hud();
             }
-            if (inv <= 0 && Math.abs(o.x - px) < 37 && Math.abs(o.y - PY) < 50) {
+            if (inv <= 0 && Math.abs(o.x - px) < (o.w + 42) / 2 - 10 && Math.abs(o.y - PY) < (o.h + 70) / 2 - 14 /* 살짝 스치는 건 봐준다 */) {
               lives--; inv = 1.7; A.beep('ng');
               pops.push({ x: px, y: PY - 56, text: '💥 쾅!', col: '#ff5252', t: 0.9 });
               hud();
@@ -824,9 +919,9 @@
           stars.forEach(function (s) {
             A.emoji(ctx, '⭐', s.x, s.y + Math.sin(s.t) * 4, 34);
           });
-          obs.forEach(function (o) { carEmoji(ctx, o.em, o.x, o.y, 52, false); });
+          obs.forEach(function (o) { drawCar(ctx, o.x, o.y, o.w, o.h, o.col, o.kind, false); });
           if (!(inv > 0 && Math.floor(inv * 8) % 2 === 0)) {
-            carEmoji(ctx, '🚗', px, PY, 56, true);
+            drawCar(ctx, px, PY, 46, 74, '#e53935', 'player', true);
           }
           pops.forEach(function (p) { A.text(ctx, p.text, p.x, p.y, 19, p.col); });
         },
@@ -834,7 +929,7 @@
           return {
             id: 'car', score: score, lives: lives, level: level, x: Math.round(px),
             playing: playing,
-            obs: obs.map(function (o) { return { x: Math.round(o.x), y: Math.round(o.y), em: o.em }; }),
+            obs: obs.map(function (o) { return { x: Math.round(o.x), y: Math.round(o.y), kind: o.kind }; }),
             stars: stars.length
           };
         }
@@ -845,10 +940,12 @@
   /* ═════════ 🔢 순서대로 숫자 누르기 ═════════ */
   def({
     id: 'numtap', em: '🔢', name: '순서대로 숫자 누르기', unit: '초',
-    desc: '1부터 차례대로 콕콕 눌러요. 얼마나 빨리 찾을 수 있을까요?',
+    desc: '1부터 차례대로 콕콕 눌러요. 도전은 36개에 틀리면 +2초!',
     guide: '🔢 1부터 차례대로 숫자를 눌러요!',
     diffs: [
-      { id: 'easy', label: '😊 9개' }, { id: 'normal', label: '🤔 16개' }, { id: 'hard', label: '🔥 25개' }
+      { id: 'easy', label: '😊 쉬움<small>5~6살·9개</small>' },
+      { id: 'normal', label: '🤔 보통<small>7살·16개</small>' },
+      { id: 'hard', label: '🔥 도전<small>8~10살·36개</small>' }
     ],
     controls: [{ id: 'hint', label: '💡 다음 숫자 힌트', aria: '다음 숫자 힌트', wide: true }],
     bestText: function (d) {
@@ -860,8 +957,9 @@
       return b ? b + '초' : '-';
     },
     create: function (A) {
-      var COUNT = { easy: 9, normal: 16, hard: 25 };
-      var PAR = { easy: 20, normal: 38, hard: 65 };
+      var COUNT = { easy: 9, normal: 16, hard: 36 };
+      var PAR = { easy: 20, normal: 38, hard: 95 };
+      var HINT_MAX = { easy: 99, normal: 6, hard: 3 };
       var PALETTE = ['#ff8fab', '#ffb74d', '#ffd93d', '#aed581', '#4fc3f7', '#ba68c8', '#f48fb1'];
       var cells = [], n = 9, cols = 3, cell = 100, gap = 10, ox = 20, oy = 76;
       var next = 1, mistakes = 0, hints = 0, time = 0, playing = false;
@@ -872,9 +970,9 @@
         cols = Math.sqrt(n);
         if (cols === 3) { cell = 100; gap = 10; }
         else if (cols === 4) { cell = 78; gap = 8; }
-        else { cell = 62; gap = 6; }
+        else { cell = 52; gap = 5; }
         ox = (W - (cols * cell + (cols - 1) * gap)) / 2;
-        oy = 78;
+        oy = cols === 6 ? 74 : 78;
       }
       function hud() {
         A.hud(Math.min(next - 1, n), '⏱ ' + Math.floor(time) + '초 · 다음 ' + Math.min(next, n));
@@ -883,10 +981,11 @@
         playing = false;
         var secs = Math.round(time * 10) / 10;
         var d = A.diff();
+        var bk = numtapKey(d); /* 도전 36개 기록은 예전 25개 기록과 섞지 않는다 */
         if (!App.SD.numtapBest) App.SD.numtapBest = {};
-        var prev = App.SD.numtapBest[d];
+        var prev = App.SD.numtapBest[bk];
         var isBest = !prev || secs < prev;
-        if (isBest) { App.SD.numtapBest[d] = secs; App.writeSave(); }
+        if (isBest) { App.SD.numtapBest[bk] = secs; App.writeSave(); }
         var rewarded = secs <= (PAR[d] || 38) || mistakes === 0;
         A.over(secs,
           n + '개를 ' + secs + '초 만에 찾았어요!' +
@@ -911,7 +1010,12 @@
           mistakes++;
           shakeNum = c.num; shakeT = 0.45;
           A.beep('ng');
-          A.guide('🙂 아니에요! ' + next + '을 찾아요!');
+          if (A.diff() === 'hard') {
+            time += 2;
+            A.guide('🙂 아니에요! +2초! ' + next + '을 찾아요!');
+          } else {
+            A.guide('🙂 아니에요! ' + next + '을 찾아요!');
+          }
           hud();
         }
       }
@@ -935,9 +1039,16 @@
         },
         onBtn: function (id, down) {
           if (!down || id !== 'hint' || !playing) return;
+          var maxH = HINT_MAX[A.diff()] || 6;
+          if (hints >= maxH) {
+            A.beep('ng');
+            A.guide('💡 힌트를 다 썼어요! 눈으로 찾아봐요!');
+            return;
+          }
           hintNum = next; hintT = 1.3; hints++;
           A.beep('ok');
-          A.guide('💡 반짝이는 곳이 ' + next + '이에요!');
+          A.guide('💡 반짝이는 곳이 ' + next + '이에요!' +
+            (maxH < 90 ? ' (힌트 ' + (maxH - hints) + '번 남음)' : ''));
         },
         onTap: function (x, y) {
           for (var i = 0; i < cells.length; i++) {
@@ -964,6 +1075,12 @@
         },
         draw: function (ctx) {
           A.bg(ctx, '#fff3e0', '#ffe0b2');
+          for (var di = 0; di < 26; di++) { /* 색종이 점 배경 */
+            ctx.fillStyle = PALETTE[di % PALETTE.length] + '55';
+            ctx.beginPath();
+            ctx.arc((di * 137) % W, (di * 89) % H, 4 + (di % 3) * 2, 0, 7);
+            ctx.fill();
+          }
           A.text(ctx, playing ? '다음 숫자: ' + Math.min(next, n) : '🔢 순서대로 눌러요!',
             W / 2, 34, 25, '#e65100');
           A.text(ctx, '⏱ ' + Math.floor(time) + '초', W / 2, 60, 16, '#8d6e63');
@@ -1000,41 +1117,57 @@
       };
     }
   });
+  function numtapKey(d) { return d === 'hard' ? 'hard36' : d; }
   function numtapBest(d) {
-    return (App.SD.numtapBest && App.SD.numtapBest[d]) || 0;
+    return (App.SD.numtapBest && App.SD.numtapBest[numtapKey(d)]) || 0;
   }
 
   /* ═════════ 🐾 그림자 맞추기 ═════════ */
   def({
     id: 'shadow', em: '🐾', name: '그림자 맞추기', unit: '점',
-    desc: '검은 그림자를 보고 어떤 동물인지 골라요. 모두 10문제!',
+    desc: '검은 그림자를 보고 어떤 동물인지 골라요. 쉬움 8 · 보통 10 · 도전 12문제!',
     guide: '🐾 그림자를 보고 어떤 동물인지 골라요!',
     rewardAt: 80, missionAt: 80,
     diffs: DIFFS3,
     controls: [{ id: 'hint', label: '💡 힌트', aria: '힌트 듣기', wide: true }],
     create: function (A) {
+      /* 얼굴만 있는 이모지(🐶🐱 등)는 실루엣이 동그란 덩어리라 서로 구분이 안 돼서
+         몸 전체가 보이는 동물로 골랐다. */
       var ANIMALS = [
-        { em: '🐶', name: '강아지', g: '집' }, { em: '🐱', name: '고양이', g: '집' },
-        { em: '🐰', name: '토끼', g: '집' }, { em: '🐹', name: '햄스터', g: '집' },
-        { em: '🐷', name: '돼지', g: '농장' }, { em: '🐮', name: '소', g: '농장' },
-        { em: '🐴', name: '말', g: '농장' }, { em: '🐑', name: '양', g: '농장' },
-        { em: '🐔', name: '닭', g: '농장' }, { em: '🦆', name: '오리', g: '농장' },
-        { em: '🦁', name: '사자', g: '야생' }, { em: '🐯', name: '호랑이', g: '야생' },
-        { em: '🐻', name: '곰', g: '야생' }, { em: '🐼', name: '판다', g: '야생' },
-        { em: '🦊', name: '여우', g: '야생' }, { em: '🐺', name: '늑대', g: '야생' },
+        { em: '🐕', name: '강아지', g: '집' }, { em: '🐈', name: '고양이', g: '집' },
+        { em: '🐇', name: '토끼', g: '집' }, { em: '🦔', name: '고슴도치', g: '집' },
+        { em: '🐁', name: '생쥐', g: '집' },
+        { em: '🐖', name: '돼지', g: '농장' }, { em: '🐄', name: '소', g: '농장' },
+        { em: '🐎', name: '말', g: '농장' }, { em: '🐑', name: '양', g: '농장' },
+        { em: '🐓', name: '닭', g: '농장' }, { em: '🦆', name: '오리', g: '농장' },
+        { em: '🐐', name: '염소', g: '농장' },
+        { em: '🦁', name: '사자', g: '야생' }, { em: '🐅', name: '호랑이', g: '야생' },
+        { em: '🐘', name: '코끼리', g: '야생' }, { em: '🦒', name: '기린', g: '야생' },
+        { em: '🦊', name: '여우', g: '야생' }, { em: '🦓', name: '얼룩말', g: '야생' },
+        { em: '🐆', name: '표범', g: '야생' }, { em: '🦌', name: '사슴', g: '야생' },
         { em: '🐠', name: '물고기', g: '바다' }, { em: '🐙', name: '문어', g: '바다' },
         { em: '🦀', name: '게', g: '바다' }, { em: '🐢', name: '거북이', g: '바다' },
         { em: '🐬', name: '돌고래', g: '바다' }, { em: '🦈', name: '상어', g: '바다' },
+        { em: '🐳', name: '고래', g: '바다' }, { em: '🦭', name: '물범', g: '바다' },
         { em: '🦉', name: '부엉이', g: '새' }, { em: '🦅', name: '독수리', g: '새' },
         { em: '🐧', name: '펭귄', g: '새' }, { em: '🦩', name: '플라밍고', g: '새' },
-        { em: '🦜', name: '앵무새', g: '새' },
+        { em: '🦜', name: '앵무새', g: '새' }, { em: '🦢', name: '백조', g: '새' },
         { em: '🐝', name: '벌', g: '작은' }, { em: '🦋', name: '나비', g: '작은' },
-        { em: '🐞', name: '무당벌레', g: '작은' }, { em: '🐌', name: '달팽이', g: '작은' }
+        { em: '🐞', name: '무당벌레', g: '작은' }, { em: '🐌', name: '달팽이', g: '작은' },
+        { em: '🐜', name: '개미', g: '작은' }, { em: '🕷️', name: '거미', g: '작은' }
       ];
+      var TOTAL_BY = { easy: 8, normal: 10, hard: 12 };
+      var HINT_MAX = { easy: 99, normal: 5, hard: 2 };
+      var TOTAL = 10;
+      var bgImg = null;
+      if (window.KIDS_IMG && window.KIDS_IMG.shadowForest) {
+        bgImg = new Image();
+        bgImg.src = window.KIDS_IMG.shadowForest;
+      }
       var TOTAL = 10;
       var questions = [], choices = [], answer = null;
       var qi = 0, correct = 0, streak = 0, playing = false;
-      var feedback = null, lockT = 0, hintUsed = false;
+      var feedback = null, lockT = 0, hintUsed = false, hintsLeft = 99;
       var silCache = {};
 
       /* 이모지를 오프스크린에 그려 검게 칠한 실루엣을 만든다
@@ -1075,13 +1208,14 @@
         answer = questions[qi];
         var d = A.diff();
         var count = d === 'easy' ? 3 : 4;
-        var same = ANIMALS.filter(function (a) { return a.em !== answer.em && a.g === answer.g; });
-        var other = ANIMALS.filter(function (a) { return a.em !== answer.em && a.g !== answer.g; });
-        // 어려움: 같은 무리(비슷한 동물)부터, 쉬움·보통: 다른 무리부터
-        var pool = d === 'hard'
-          ? Util.shuffle(same).concat(Util.shuffle(other))
-          : Util.shuffle(other).concat(Util.shuffle(same));
-        var picked = pool.slice(0, count - 1);
+        var same = Util.shuffle(ANIMALS.filter(function (a) { return a.em !== answer.em && a.g === answer.g; }));
+        var other = Util.shuffle(ANIMALS.filter(function (a) { return a.em !== answer.em && a.g !== answer.g; }));
+        /* 쉬움: 다른 무리만(모양이 확 다름) · 보통: 같은 무리 2 + 다른 무리 1
+           도전: 전부 같은 무리(비슷한 동물끼리) */
+        var picked;
+        if (d === 'easy') picked = other.slice(0, count - 1);
+        else if (d === 'hard') picked = same.concat(other).slice(0, count - 1);
+        else picked = same.slice(0, 2).concat(other).slice(0, count - 1);
         var list = Util.shuffle([answer].concat(picked));
         var boxes = choiceBoxes(count);
         choices = list.map(function (a, i) {
@@ -1097,9 +1231,11 @@
       }
       function finish() {
         playing = false;
+        var pass = correct >= Math.ceil(TOTAL * 0.75); /* 쉬움 6/8 · 보통 8/10 · 도전 9/12 */
         A.over(correct * 10,
           TOTAL + '문제 중 ' + correct + '개를 맞혔어요!' +
-          (correct >= 8 ? ' 그림자 박사예요! 🎓' : ' 그림자 모양을 잘 살펴봐요 🐾'));
+          (pass ? ' 그림자 박사예요! 🎓' : ' 그림자 모양을 잘 살펴봐요 🐾'),
+          { rewarded: pass, mission: pass });
       }
       function pick(idx) {
         if (!playing || lockT > 0 || !choices[idx]) return;
@@ -1125,14 +1261,24 @@
 
       return {
         begin: function () {
+          TOTAL = TOTAL_BY[A.diff()] || 10;
+          hintsLeft = HINT_MAX[A.diff()] || 5;
           questions = Util.shuffle(ANIMALS).slice(0, TOTAL);
           qi = 0; correct = 0; streak = 0; playing = true;
           setupQ();
         },
         onBtn: function (id, down) {
           if (!down || id !== 'hint' || !playing || lockT > 0) return;
+          if (hintsLeft <= 0) {
+            A.beep('ng');
+            A.guide('💡 힌트를 다 썼어요! 그림자를 잘 살펴봐요!');
+            return;
+          }
+          hintsLeft--;
           hintUsed = true;
-          var msg = '힌트! "' + answer.name.charAt(0) + '"(으)로 시작하는 동물이에요.';
+          var msg = A.diff() === 'hard'
+            ? '힌트! ' + answer.g + '에서 볼 수 있는 동물이에요.'
+            : '힌트! "' + answer.name.charAt(0) + '"(으)로 시작하는 동물이에요.';
           A.guide('💡 ' + msg);
           A.speak(msg);
           A.beep('ok');
@@ -1158,7 +1304,13 @@
           }
         },
         draw: function (ctx) {
-          A.bg(ctx, '#ede7f6', '#d1c4e9');
+          if (bgImg && bgImg.complete && bgImg.naturalWidth) {
+            ctx.drawImage(bgImg, 0, 0, W, H);
+            ctx.fillStyle = 'rgba(255,255,255,.28)';
+            ctx.fillRect(0, 0, W, H);
+          } else {
+            A.bg(ctx, '#ede7f6', '#d1c4e9');
+          }
           // 진행 점
           for (var i = 0; i < TOTAL; i++) {
             ctx.beginPath();
@@ -1177,8 +1329,13 @@
               A.text(ctx, answer.name + '!', W / 2, 188, 20, '#5e35b1');
             } else {
               var sil = silhouette(answer.em);
+              var silSz = A.diff() === 'hard' ? 148 : 164;
               if (sil) {
-                ctx.drawImage(sil, W / 2 - 82, 118 - 82, 164, 164);
+                ctx.save();
+                ctx.translate(W / 2, 118);
+                if (A.diff() === 'hard') ctx.scale(-1, 1); /* 도전: 좌우 뒤집힌 그림자 */
+                ctx.drawImage(sil, -silSz / 2, -silSz / 2, silSz, silSz);
+                ctx.restore();
               } else {
                 ctx.save();
                 try { ctx.filter = 'brightness(0)'; } catch (e) {}
@@ -1204,13 +1361,14 @@
             ctx.lineWidth = isPicked || isAnswer ? 4 : 2.5;
             A.rr(ctx, c.x + dx, c.y, c.w, c.h, 18); ctx.stroke();
             A.emoji(ctx, c.em, c.cx + dx, c.cy - 8, 54);
-            if (feedback) A.text(ctx, c.name, c.cx + dx, c.cy + 34, 16, '#4527a0');
+            /* 쉬움은 이름도 같이 보여 줘서 글자와 동물을 연결하게 한다 */
+            if (feedback || A.diff() === 'easy') A.text(ctx, c.name, c.cx + dx, c.cy + 34, 16, '#4527a0');
           });
           if (!choices.length) A.emoji(ctx, '🐾', W / 2, H / 2, 60);
         },
         _qa: function () {
           return {
-            id: 'shadow', qi: qi, correct: correct, score: correct * 10,
+            id: 'shadow', qi: qi, total: TOTAL, correct: correct, score: correct * 10, hintsLeft: hintsLeft,
             playing: playing, lock: lockT > 0, hintUsed: hintUsed,
             answer: answer ? answer.em : null,
             choices: choices.map(function (c) {

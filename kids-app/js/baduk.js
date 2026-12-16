@@ -1,7 +1,7 @@
-/* kids-app/js/baduk.js — ⚫⚪ 바둑 놀이 (5단계)
-   ① 🌱 배우기: 돌 놓기 → 활로 → 따내기 → 살리기 → 패 → 집 → 계가, 단계별 직접 눌러보기
+/* kids-app/js/baduk.js — ⚫⚪ 바둑 놀이 (7~10세까지 이어지는 단계 구성)
+   ① 🌱 배우기 9단계: 돌 놓기 → 활로 → 따내기 → 살리기 → 패 → 집 → 계가 → 두 눈으로 살기 → 축·끊기
    ② 🤖 급수별 AI 대전: 30급 새싹부터 3급 바둑왕 도전까지, 9·13·19줄 · 접바둑 · 힌트
-   ③ 🧩 바둑 문제: 따내기·단수·살리기·집/눈 문제 4단계 24문제(정답 수순 1~2수, 별·진행도 저장)
+   ③ 🧩 바둑 문제 5단계 30문제: 따내기부터 축·패·두 눈 고수 문제까지(정답 수순 1~6수, 별·진행도 저장)
    ④ 🤝 함께하기: 폰 하나로 둘이 번갈아 두기(캐릭터 선택 · 무르기 · 기권 · 계가)
    규칙: 따내기 · 자살수 금지 · 패(슈퍼패) · 패스 · 종국 계가(집+따낸 돌, 덤 포함) 정식 구현.
    AI는 외부 엔진 없이 휴리스틱(따내기/단수 방어/활로/영향력) + 급수별 실수율로 동작한다.
@@ -308,16 +308,16 @@
     return best;
   }
   var LEVELS = [
-    { kyu: 30, em: '🌱', name: '새싹', size: 9, blunder: 0.55, topN: 8, reply: 0, hint: true, desc: '처음 두는 친구용' },
-    { kyu: 25, em: '🌿', name: '풀잎', size: 9, blunder: 0.42, topN: 6, reply: 0, hint: true, desc: '돌 잡기를 배우는 중' },
-    { kyu: 20, em: '🐣', name: '병아리', size: 9, blunder: 0.3, topN: 5, reply: 0, hint: true, desc: '활로를 세기 시작해요' },
-    { kyu: 18, em: '🐥', name: '아기 닭', size: 9, blunder: 0.22, topN: 4, reply: 0, hint: true, desc: '단수를 잘 봐요' },
-    { kyu: 15, em: '🐰', name: '토끼', size: 9, blunder: 0.14, topN: 3, reply: 0.3, hint: true, desc: '집을 만들기 시작해요' },
-    { kyu: 12, em: '🦊', name: '여우', size: 9, blunder: 0.08, topN: 2, reply: 0.5, hint: false, desc: '꾀가 많아요' },
-    { kyu: 10, em: '🐯', name: '호랑이', size: 13, blunder: 0.04, topN: 2, reply: 0.7, hint: false, desc: '13줄 대결!' },
-    { kyu: 7, em: '🦅', name: '독수리', size: 13, blunder: 0.02, topN: 1, reply: 0.85, hint: false, desc: '멀리까지 봐요' },
-    { kyu: 5, em: '🐉', name: '작은 용', size: 13, blunder: 0, topN: 1, reply: 1, hint: false, desc: '정말 강해요' },
-    { kyu: 3, em: '👑', name: '바둑왕 도전', size: 19, blunder: 0, topN: 1, reply: 1, hint: false, desc: '19줄 큰 바둑판' }
+    { kyu: 30, em: '🌱', name: '새싹', age: '5~6살 처음', size: 9, blunder: 0.55, topN: 8, reply: 0, hint: true, desc: '처음 두는 친구용' },
+    { kyu: 25, em: '🌿', name: '풀잎', age: '5~6살', size: 9, blunder: 0.42, topN: 6, reply: 0, hint: true, desc: '돌 잡기를 배우는 중' },
+    { kyu: 20, em: '🐣', name: '병아리', age: '6~7살', size: 9, blunder: 0.3, topN: 5, reply: 0, hint: true, desc: '활로를 세기 시작해요' },
+    { kyu: 18, em: '🐥', name: '아기 닭', age: '6~7살', size: 9, blunder: 0.22, topN: 4, reply: 0, hint: true, desc: '단수를 잘 봐요' },
+    { kyu: 15, em: '🐰', name: '토끼', age: '7살', size: 9, blunder: 0.14, topN: 3, reply: 0.3, hint: true, desc: '집을 만들기 시작해요' },
+    { kyu: 12, em: '🦊', name: '여우', age: '7~8살', size: 9, blunder: 0.08, topN: 2, reply: 0.5, hint: false, desc: '꾀가 많아요' },
+    { kyu: 10, em: '🐯', name: '호랑이', age: '8살', size: 13, blunder: 0.04, topN: 2, reply: 0.7, hint: false, desc: '13줄 대결!' },
+    { kyu: 7, em: '🦅', name: '독수리', age: '8~9살', size: 13, blunder: 0.02, topN: 1, reply: 0.85, hint: false, desc: '멀리까지 봐요' },
+    { kyu: 5, em: '🐉', name: '작은 용', age: '9살', size: 13, blunder: 0, topN: 1, reply: 1, hint: false, desc: '정말 강해요' },
+    { kyu: 3, em: '👑', name: '바둑왕 도전', age: '9~10살 도전', size: 19, blunder: 0, topN: 1, reply: 1, hint: false, desc: '19줄 큰 바둑판' }
   ];
   function chooseMove(st, color, level, rnd) {
     rnd = rnd || Math.random;
@@ -405,8 +405,19 @@
       { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[1, 1]], say: '흑 집을 찾아 눌러 봐요. 흑돌로 둘러싸인 빈 곳이에요!', praise: '흑 집 1칸을 찾았어요!' },
       { size: 5, board: ['BBBWW', 'B.BW.', 'BBBWW', '.....', '.....'], tap: [[4, 1]], say: '이번엔 백 집을 눌러 봐요. 백돌로 둘러싸인 빈 곳이에요.', praise: '백 집도 1칸! 집이 많은 쪽이 이겨요 🧮' },
       { size: 5, board: ['.....', '.....', '..B..', '.....', '.....'], say: '둘 다 둘 곳이 없으면 번갈아 패스해요. 아래 패스 버튼을 눌러 봐요!', passTask: true, praise: '패스! 둘 다 패스하면 죽은 돌을 고른 뒤 집을 세어요(계가)' }
+    ] },
+    { id: 'twoeyes', em: '👁️', title: '두 눈으로 살기', desc: '눈이 두 개면 절대 안 잡혀요', tasks: [
+      { size: 5, board: ['.....', '.BBB.', '.B.B.', '.BB..', '.....'], say: '흑 울타리 안에 눈이 하나 있어요. 아래쪽 구멍을 막아서 눈을 지켜 봐요!', answer: [[3, 3]], praise: '눈 하나 완성! 그런데 눈이 하나뿐이면 아직 위험해요' },
+      { size: 7, board: ['.......', '.BBBBB.', '.B...B.', '.BBBBB.', '.......', '.......', '.......'], say: '긴 집 가운데를 나눠서 눈을 두 개로 만들어 봐요. 가운데 빈 곳을 눌러요!', answer: [[3, 2]], praise: '두 눈 완성! 눈이 두 개면 이 돌들은 절대 안 잡혀요 👁️👁️' },
+      { size: 5, board: ['.....', '.BBB.', '.BWB.', '.BBB.', '.....'], tap: [[2, 2]], say: '흑 집 안에 갇힌 백돌은 죽은 돌이에요. 갇힌 백돌을 눌러 봐요!', praise: '맞아요! 두 눈이 없는 돌은 집 안에서 죽은 돌이 돼요' }
+    ] },
+    { id: 'ladder', em: '🪜', title: '축·끊기·연결', desc: '몰아서 잡고, 끊고, 이어요', tasks: [
+      { size: 7, board: ['.......', '.......', '.BB....', 'BW.....', 'B......', '.......', '.......'], say: '백돌 숨구멍이 2개예요. 오른쪽을 막아서 단수로 몰아 봐요! 도망가면 따라가며 계속 단수예요(축).', answer: [[2, 3]], praise: '단수! 이렇게 계단처럼 몰면 끝에서 잡을 수 있어요 🪜' },
+      { size: 5, board: ['.....', '.....', '..BW.', '...W.', '.....'], say: '백돌 두 개가 대각선으로 붙으려고 해요. 사이 빈 곳에 두어 끊어 봐요!', answer: [[2, 3]], praise: '끊었다! 대각선 돌은 사이를 막으면 끊어져요 ✂️' },
+      { size: 5, board: ['.....', '.....', '..BW.', '...B.', '.....'], say: '이번엔 내 흑돌이 대각선이에요. 백이 끊기 전에 사이를 이어 봐요!', answer: [[2, 3]], praise: '연결 성공! 끊길 곳은 먼저 이어요 🔗' }
     ] }
   ];
+  var LESSON_AGES = ['5~6살', '5~6살', '6~7살', '6~7살', '7~8살', '7살', '7~8살', '8~9살', '9~10살 도전'];
 
   /* ═══════════════ 🧩 바둑 문제 데이터 (9단계) ═══════════════ */
   /* seq: 흑(아이)·백(상대) 순으로 번갈아 두는 정답 수순. alts: 첫 수 다른 정답. goal: capture/atari/save/connect/eye/house/point */
@@ -443,7 +454,16 @@
       { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".BB.BB.", ".......", "......."], say: "집 문을 닫아서 큰 집을 완성해 봐요!", seq: [[3, 4]], goal: "house", house: [3, 2], hint: "아래쪽 울타리 빈 곳을 채워요.", praise: "큰 집 완성! 안쪽이 전부 내 집이에요 🏠" },
       { size: 7, board: [".......", ".BBBBB.", ".B.B.B.", ".BB.BB.", ".BBBBB.", ".......", "......."], say: "한 수로 눈을 두 개 만들어 봐요! 가운데를 이어요.", seq: [[3, 3]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "가운데 빈 곳을 채우면 양쪽에 눈이 생겨요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
     ] },
+    { id: "prob-master", em: "👑", title: "고수 문제", desc: "축·패·두 눈, 세 수 앞을 봐요", problems: [
+      { size: 7, board: [".......", "..BBBB.", "..BWWB.", "..B.WB.", "..BB.B.", "..BB.B.", "......."], say: "백돌 네 개를 두 수로 잡아 봐요. 왼쪽 빈 곳부터 막아요!", seq: [[3, 3], [4, 4], [4, 5]], goal: "capture", hint: "먼저 안쪽 빈 곳을 막아 단수로 만들어요.", praise: "네 개를 한 번에 잡았어요! 고수예요 👑" },
+      { size: 7, board: [".......", ".......", ".BB....", "BW.....", "B......", ".......", "......."], say: "축으로 몰아서 잡아 봐요! 오른쪽을 막아 단수, 도망가면 따라가서 또 단수예요.", seq: [[2, 3], [1, 4], [1, 5], [2, 4], [3, 4], [2, 5], [2, 6], [3, 5], [4, 5], [3, 6], [4, 6]], goal: "capture", hint: "계속 단수만 걸면 바둑판 끝에서 잡혀요.", praise: "축으로 여섯 개 잡기 성공! 대단해요 🪜" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".BB.BB.", ".......", ".......", "......."], say: "두 눈을 만들어 살아 봐요. 먼저 아래쪽 문을 닫고, 백이 두는 동안 가운데를 나눠요!", seq: [[3, 3], [3, 4], [3, 2]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "문 닫기 → 가운데 나누기 순서예요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+      { size: 5, board: [".....", ".BW..", "BW.W.", ".BW..", "....."], say: "패 싸움이에요! 먼저 백돌을 잡고, 백이 다른 곳에 두면 잡은 자리를 메워 이겨 봐요.", seq: [[2, 2], [3, 1], [1, 2]], goal: "connect", hint: "빈 곳에 두면 백돌 하나를 잡아요.", praise: "패를 이겼어요! 메우면 더는 못 되잡아요 🔁" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".B.B.B.", ".......", "......."], say: "큰 집 문이 두 개 열렸어요. 왼쪽 문부터 닫아요. 백이 오른쪽으로 들어오면 단수를 걸어요!", seq: [[2, 4], [4, 4], [4, 5]], goal: "atari", hint: "들어온 백돌 아래쪽을 막아요.", praise: "들어온 백돌에 단수! 집을 지켰어요 🏠" },
+      { size: 7, board: [".......", "..BBB..", "..BWWB.", "..BWWB.", "..B..B.", "..BB...", "......."], say: "마지막 문제! 백돌 다섯 개를 두 수로 잡아 봐요. 아래쪽 빈 곳부터 막아요!", seq: [[3, 4], [4, 4], [4, 5]], goal: "capture", hint: "단수를 걸면 백이 도망갈 곳이 하나뿐이에요.", praise: "다섯 개 잡기 성공! 바둑 고수 인정 👑" },
+    ] },
   ];
+  var PROB_AGES = ['5~6살', '6~7살', '7~8살', '8~9살', '9~10살 도전'];
 
   /* ═══════════════ 화면 로직 ═══════════════ */
   var App = window.App, SD = App.SD, U = window.Util;
@@ -473,6 +493,25 @@
   var aiTimer = null, animStart = 0, animCell = -1, rafId = 0;
 
   function save() { App.writeSave(); }
+  /* 공통 CSS를 건드리지 않고 연령·추천 배지 스타일만 주입 */
+  (function injectCss() {
+    if (document.getElementById('bd-a-css')) return;
+    var st = document.createElement('style');
+    st.id = 'bd-a-css';
+    st.textContent =
+      '.bd-age{display:inline-block;background:rgba(255,217,61,.22);color:#ffd93d;border-radius:999px;' +
+      'padding:1px 8px;font-size:.72rem;margin-left:6px;vertical-align:middle;white-space:nowrap;}' +
+      '.bd-rec{display:inline-block;background:#ff6b9d;color:#fff;border-radius:999px;' +
+      'padding:1px 8px;font-size:.72rem;margin-left:6px;vertical-align:middle;white-space:nowrap;}' +
+      '.bd-level{position:relative;}' +
+      '.bd-level-age{display:block;font-size:.68rem;opacity:.75;}';
+    document.head.appendChild(st);
+  })();
+  /* 추천 급수: 아직 못 이긴 가장 낮은 급수 (다 이겼으면 최고 급수) */
+  function recommendedLevel() {
+    for (var i = 0; i < LEVELS.length; i++) if (!SD.badukWins[LEVELS[i].kyu]) return i;
+    return LEVELS.length - 1;
+  }
 
   /* ── 💾 이어하기: 대국 상태를 자동 저장한다 ──────────
      판·패 판정·무르기 스택은 수순(moves)을 다시 두어 정확히 복원하므로
@@ -610,15 +649,15 @@
       '<span class="bd-pick-t">처음부터 배우기</span><span class="bd-pick-d">돌 놓기부터 집 세기까지, 눌러 보면서 배워요</span></span>' +
       '<span class="bd-pick-badge">' + learnDoneCount() + '/' + LESSONS.length + ' 완료</span></button>' +
       '<button class="bd-pick prob" onclick="Baduk.goProblems()"><span class="bd-pick-em">🧩</span><span class="bd-pick-main">' +
-      '<span class="bd-pick-t">바둑 문제</span><span class="bd-pick-d">따내기·단수·살리기·집 문제로 실력 쑥쑥!</span></span>' +
+      '<span class="bd-pick-t">바둑 문제</span><span class="bd-pick-d">따내기부터 축·패 고수 문제까지 실력 쑥쑥!</span></span>' +
       '<span class="bd-pick-badge">' + probDoneCount() + '/' + PROBLEMS.length + '단계</span></button>' +
       '<button class="bd-pick ai" onclick="Baduk.goSetupAi()"><span class="bd-pick-em">🤖</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">급수별 AI 대전</span><span class="bd-pick-d">30급 새싹부터 3급 바둑왕까지 단계별로 도전!</span></span>' +
-      '<span class="bd-pick-badge">지금 ' + lv.kyu + '급</span></button>' +
+      '<span class="bd-pick-badge">⭐ 추천 ' + LEVELS[recommendedLevel()].kyu + '급</span></button>' +
       '<button class="bd-pick duo" onclick="Baduk.goSetupDuo()"><span class="bd-pick-em">🤝</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">함께하기</span><span class="bd-pick-d">폰 하나로 둘이 번갈아 둬요 · 아빠랑 같이!</span></span>' +
       '<span class="bd-pick-badge">' + SD.badukDuo + '판</span></button>' +
-      '<div class="bd-tip">💡 처음이라면 <b>배우기</b>부터! 배운 뒤에는 <b>바둑 문제</b>로 연습하고, 30급 새싹과 대결해 봐요.</div></div>';
+      '<div class="bd-tip">💡 처음이라면 <b>배우기</b>부터! 배운 뒤에는 <b>바둑 문제</b>로 연습하고, 추천 급수 AI와 대결해 봐요. 단계마다 추천 나이가 붙어 있어요.</div></div>';
   }
   function learnHtml() {
     var rows = LESSONS.map(function (l, i) {
@@ -626,7 +665,7 @@
       var locked = i > 0 && !SD.badukLearn[LESSONS[i - 1].id] && !stars;
       return '<button class="bd-lesson' + (locked ? ' locked' : '') + '" onclick="Baduk.startLesson(' + i + ')">' +
         '<span class="bd-lesson-em">' + l.em + '</span><span class="bd-pick-main">' +
-        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + l.title + '</span>' +
+        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + l.title + '<span class="bd-age">' + LESSON_AGES[i] + '</span></span>' +
         '<span class="bd-pick-d">' + l.desc + (locked ? ' · 앞 단계를 먼저 해 봐요' : '') + '</span></span>' +
         '<span class="bd-lesson-stars">' + (stars ? '⭐'.repeat(stars) : (locked ? '🔒' : '▶')) + '</span></button>';
     }).join('');
@@ -638,14 +677,17 @@
     }).join('') + '</div>';
   }
   function setupAiHtml() {
+    var rec = recommendedLevel();
     var levels = LEVELS.map(function (l, i) {
       var wins = SD.badukWins[l.kyu] || 0;
       return '<button class="bd-level' + (i === S.level ? ' sel' : '') + '" onclick="Baduk.pickLevel(' + i + ')">' +
         '<span class="bd-level-em">' + l.em + '</span><span class="bd-level-kyu">' + l.kyu + '급</span>' +
+        (i === rec ? '<span class="bd-rec">⭐ 추천</span>' : '') +
         '<span class="bd-level-name">' + l.name + '</span><span class="bd-level-desc">' + l.desc + ' · ' + l.size + '줄</span>' +
+        '<span class="bd-level-age">추천 나이 ' + l.age + '</span>' +
         (wins ? '<span class="bd-level-win">🏆 ' + wins + '승</span>' : '') + '</button>';
     }).join('');
-    return '<div class="bd-setup"><div class="bd-set-label">🤖 상대 급수를 골라요 (숫자가 작을수록 강해요)</div>' +
+    return '<div class="bd-setup"><div class="bd-set-label">🤖 상대 급수를 골라요 (숫자가 작을수록 강해요) · ⭐ 추천은 아직 못 이긴 급수예요</div>' +
       '<div class="bd-levels">' + levels + '</div>' +
       chipRow('바둑판 크기', [{ v: 9, t: '9줄 · 작아요' }, { v: 13, t: '13줄 · 보통' }, { v: 19, t: '19줄 · 커요' }], S.size, 'pickSize') +
       chipRow('내 돌 색', [{ v: 1, t: '⚫ 흑 · 먼저 둬요' }, { v: 2, t: '⚪ 백 · 나중에 둬요' }], S.myColor, 'pickColor') +
@@ -784,7 +826,7 @@
       var locked = i > 0 && !SD.badukProb[PROBLEMS[i - 1].id] && !stars;
       return '<button class="bd-lesson' + (locked ? ' locked' : '') + '" onclick="Baduk.startProbStage(' + i + ')">' +
         '<span class="bd-lesson-em">' + st.em + '</span><span class="bd-pick-main">' +
-        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + st.title + ' (' + st.problems.length + '문제)</span>' +
+        '<span class="bd-pick-t">' + (i + 1) + '단계 · ' + st.title + ' (' + st.problems.length + '문제)<span class="bd-age">' + PROB_AGES[i] + '</span></span>' +
         '<span class="bd-pick-d">' + st.desc + (locked ? ' · 앞 단계를 먼저 풀어 봐요' : (at > 0 && !stars ? ' · ' + (at + 1) + '번 문제부터 이어서' : '')) + '</span></span>' +
         '<span class="bd-lesson-stars">' + (stars ? '⭐'.repeat(stars) : (locked ? '🔒' : '▶')) + '</span></button>';
     }).join('');
@@ -874,7 +916,7 @@
       }
       S.probStep += 2;
       S.probBusy = false;
-      S.probMsg = '상대가 도망갔어요! 한 번 더 눌러 봐요 ⚫';
+      S.probMsg = '상대가 뒀어요! 다음 수를 눌러 봐요 ⚫';
       render();
     }, 750);
   }

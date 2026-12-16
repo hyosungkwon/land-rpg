@@ -2,14 +2,124 @@
    원래 yua-draw 앱이던 것을 '🌟 유아의 놀이터' 안으로 옮기고,
    자유/주제 모드 전환과 스티커·경험치 보상을 붙였습니다.
    20색 팔레트 · 붓 7종(크레파스/무지개/네온/반짝이/채우기/스탬프/지우개)
-   · 도화지 6종(배경 레이어 분리, 채점·저장에 안전) · 굵기 4단 */
+   · 도화지 6종(배경 레이어 분리, 채점·저장에 안전) · 굵기 4단
+   단계: 쉬움(5~6살 단순한 주제)/보통(7살)/도전(8~10살 부분 많은 주제+그릴 것 목록).
+   대칭 그리기(좌우 거울), 그리던 그림 자동 저장·이어 그리기,
+   주제별 최고 일치율 기록을 지원한다. 스티커는 주제마다 하루 한 번만 준다.
+   새 세이브 필드: drawLevel·drawBest·drawRewarded (기존 필드는 그대로). */
 (function () {
   'use strict';
 
   const TOPICS = window.YUA_TOPICS || [];
+
+  /* 도전·쉬움 주제를 이 파일에서 보탠다(topics.js는 건드리지 않는다).
+     도형 형식은 topics.js와 같은 0~100 좌표계. */
+  (function addTopics() {
+    const c = (cx, cy, r, p) => ({ t: 'c', cx, cy, r, p });
+    const e = (cx, cy, rx, ry, rot, p) => ({ t: 'e', cx, cy, rx, ry, rot: rot || 0, p });
+    const l = (x1, y1, x2, y2, p) => ({ t: 'l', x1, y1, x2, y2, p });
+    const pl = (pts, closed, p) => ({ t: 'p', pts, closed: !!closed, p });
+    const a = (cx, cy, r, a0, a1, p) => ({ t: 'a', cx, cy, r, a0, a1, p });
+    const extra = [
+      {
+        id: 'heart', emoji: '💖', word: '하트',
+        colors: ['빨강', '분홍'],
+        praise: '우와! 하트 모양이 통통하고 예쁘게 그려졌어요!',
+        tip: '하트는 위쪽 두 봉긋한 부분과 아래 뾰족한 끝이 포인트예요.',
+        shapes: [
+          a(36, 38, 15, 180, 360, '왼쪽 봉긋'),
+          a(64, 38, 15, 180, 360, '오른쪽 봉긋'),
+          pl([[21, 42], [50, 84], [79, 42]], false, '아래 뾰족한 끝')
+        ]
+      },
+      {
+        id: 'moon', emoji: '🌙', word: '초승달',
+        colors: ['노랑', '주황'],
+        praise: '우와! 초승달의 뾰족한 두 끝이 멋지게 그려졌어요!',
+        tip: '초승달은 큰 곡선과 안쪽 곡선이 만나 뾰족한 끝이 두 개 생겨요.',
+        shapes: [
+          a(46, 50, 34, 115, 445, '바깥 곡선'),
+          a(64, 50, 27, 125, 435, '안쪽 곡선'),
+          pl([[78, 24], [82, 34], [92, 34], [84, 41], [87, 51], [78, 45], [69, 51], [72, 41], [64, 34], [74, 34]], true, '별')
+        ]
+      },
+      {
+        id: 'giraffe', emoji: '🦒', word: '기린',
+        colors: ['노랑', '주황', '갈색'],
+        praise: '우와! 기린의 긴 목과 점무늬까지 정말 닮았어요!',
+        tip: '기린은 목을 길게, 다리를 네 개 곧게 세우면 더 기린 같아요.',
+        shapes: [
+          e(42, 62, 24, 15, 0, '몸통'),
+          pl([[56, 56], [74, 24], [82, 28], [66, 62]], true, '긴 목'),
+          e(82, 22, 11, 8, 18, '머리'),
+          l(76, 14, 74, 6, '뿔'), l(84, 13, 85, 5, '뿔'),
+          c(74, 5, 2.6, '뿔 끝'), c(85, 4, 2.6, '뿔 끝'),
+          l(26, 74, 26, 94, '다리'), l(36, 76, 36, 94, '다리'),
+          l(52, 76, 52, 94, '다리'), l(60, 74, 60, 94, '다리'),
+          pl([[19, 56], [12, 74], [17, 76], [23, 60]], true, '꼬리'),
+          c(38, 58, 4, '점무늬'), c(50, 66, 3.4, '점무늬'), c(66, 44, 3, '점무늬')
+        ]
+      },
+      {
+        id: 'boat', emoji: '⛵', word: '돛단배',
+        colors: ['파랑', '하늘', '갈색', '빨강'],
+        praise: '우와! 돛단배가 바람을 타고 가는 것 같아요!',
+        tip: '돛단배는 큰 돛과 작은 돛, 물결 위에 뜬 배 몸통이 포인트예요.',
+        shapes: [
+          l(50, 14, 50, 68, '돛대'),
+          pl([[53, 18], [53, 58], [80, 58]], true, '큰 돛'),
+          pl([[47, 26], [47, 58], [26, 58]], true, '작은 돛'),
+          pl([[50, 14], [62, 19], [50, 24]], true, '깃발'),
+          pl([[18, 68], [82, 68], [72, 84], [30, 84]], true, '배 몸통'),
+          a(24, 92, 9, 180, 360, '물결'), a(50, 92, 9, 180, 360, '물결'), a(76, 92, 9, 180, 360, '물결')
+        ]
+      },
+      {
+        id: 'train', emoji: '🚂', word: '기차',
+        colors: ['검정', '빨강', '파랑', '회색'],
+        praise: '우와! 기차 바퀴와 굴뚝 연기까지 척척 그렸네요!',
+        tip: '기차는 기관차와 객차, 동그란 바퀴를 줄지어 그리면 돼요.',
+        shapes: [
+          pl([[8, 52], [42, 52], [42, 76], [8, 76]], true, '기관차'),
+          pl([[30, 36], [44, 36], [44, 52], [30, 52]], true, '기관사실'),
+          pl([[12, 38], [20, 38], [20, 52], [12, 52]], true, '굴뚝'),
+          c(16, 28, 6, '연기'), c(24, 20, 7, '연기'),
+          pl([[48, 56], [74, 56], [74, 76], [48, 76]], true, '객차'),
+          pl([[78, 56], [97, 56], [97, 76], [78, 76]], true, '객차'),
+          pl([[53, 61], [60, 61], [60, 68], [53, 68]], true, '창문'),
+          pl([[82, 61], [89, 61], [89, 68], [82, 68]], true, '창문'),
+          c(18, 82, 7, '바퀴'), c(34, 82, 7, '바퀴'),
+          c(56, 82, 6, '바퀴'), c(68, 82, 6, '바퀴'), c(88, 82, 6, '바퀴'),
+          l(4, 92, 98, 92, '레일')
+        ]
+      }
+    ];
+    extra.forEach((t) => {
+      if (!TOPICS.some((x) => x.id === t.id)) TOPICS.push(t);
+    });
+  })();
+
+  const LEVELS = [
+    { id: 'easy', label: '😊 쉬움', sub: '5~6살' },
+    { id: 'normal', label: '🤔 보통', sub: '7살' },
+    { id: 'hard', label: '🔥 도전', sub: '8~10살' }
+  ];
+  const LEVEL_OF = {
+    apple: 'easy', sun: 'easy', star: 'easy', balloon: 'easy', flower: 'easy',
+    crown: 'easy', heart: 'easy', moon: 'easy',
+    cat: 'normal', dog: 'normal', house: 'normal', car: 'normal', butterfly: 'normal',
+    cake: 'normal', fish: 'normal', snowman: 'normal', rainbow: 'normal',
+    watermelon: 'normal', tree: 'normal', icecream: 'normal', umbrella: 'normal',
+    rabbit: 'hard', rocket: 'hard', bear: 'hard', frog: 'hard', bus: 'hard',
+    sunflower: 'hard', turtle: 'hard', giraffe: 'hard', boat: 'hard', train: 'hard'
+  };
+  const levelOfTopic = (t) => LEVEL_OF[t.id] || 'normal';
+  const topicsOfLevel = (lv) => TOPICS.map((t, i) => i).filter((i) => levelOfTopic(TOPICS[i]) === lv);
+
   const GRID = 100;
   const STORE_KEY = 'yua-draw-gallery-v1';
   const PREF_KEY = 'yua-draw-prefs-v1';
+  const RESUME_KEY = 'yua-draw-resume-v1';
 
   /* ── 20색 팔레트: 두 줄 × 10칸. fam 은 주제 채점용 색 계열 ── */
   const PALETTE = [
@@ -84,7 +194,15 @@
     sound: true,
     mode: 'topic',   // 'topic' 주제 도전 | 'free' 자유 그리기
     awarded: false,  // 이번 그림으로 스티커를 줬는지
-    freeSaved: false // 자유 그림을 전시관에 이미 담았는지
+    freeSaved: false, // 자유 그림을 전시관에 이미 담았는지
+    level: 'normal', // 쉬움/보통/도전
+    mirror: false,   // 대칭(좌우 거울) 그리기
+    activeMirror: null
+  };
+
+  const todayKey = () => {
+    const d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
   };
 
   const paintCanvas = $('paint');
@@ -114,13 +232,18 @@
         const i = TOPICS.findIndex((t) => t.id === p.topicId);
         if (i >= 0) state.topicIndex = i;
       }
+      if (LEVELS.some((l) => l.id === p.level)) state.level = p.level;
+      if (window.App && window.App.SD && LEVELS.some((l) => l.id === window.App.SD.drawLevel)) {
+        state.level = window.App.SD.drawLevel;
+      }
+      if (typeof p.mirror === 'boolean') state.mirror = p.mirror;
     } catch (e) { /* ignore */ }
   }
   function savePrefs() {
     try {
       localStorage.setItem(PREF_KEY, JSON.stringify({
         sound: state.sound, color: state.color, size: state.size, tool: state.tool,
-        bg: state.bgIndex, stamp: state.stamp,
+        bg: state.bgIndex, stamp: state.stamp, level: state.level, mirror: state.mirror,
         topicId: (TOPICS[state.topicIndex] || {}).id
       }));
     } catch (e) { /* ignore */ }
@@ -446,8 +569,76 @@
     const c = newCmd('stamp', p);
     state.cmds.push(c);
     drawStampCmd(paintCtx, c);
+    if (state.mirror) {
+      const m = newCmd('stamp', mirrorPoint(p));
+      m.stamp = c.stamp;
+      state.cmds.push(m);
+      drawStampCmd(paintCtx, m);
+    }
     syncEmpty();
+    saveResume();
     if (state.sound) blip();
+  }
+
+  const mirrorPoint = (p) => ({ x: canvasW - p.x, y: p.y });
+
+  /* ── 그리던 그림 자동 저장·이어 그리기 ──
+     획 목록을 그대로 저장한다(채우기는 반쪽 해상도 그림으로). */
+  function saveResume() {
+    try {
+      if (!state.cmds.length) { localStorage.removeItem(RESUME_KEY); return; }
+      const cmds = state.cmds.map((c) => {
+        const o = {
+          tool: c.tool, color: c.color, colorName: c.colorName, fam: c.fam,
+          size: c.size, seed: c.seed, hue0: c.hue0, stamp: c.stamp,
+          pts: (c.pts || []).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
+        };
+        if (c.tool === 'fill' && c.region && c.region.toDataURL) {
+          try { o.regionData = c.region.toDataURL('image/png'); } catch (e) { /* ignore */ }
+        }
+        return o;
+      });
+      const payload = JSON.stringify({
+        ts: Date.now(), mode: state.mode, bgIndex: state.bgIndex,
+        topicId: (TOPICS[state.topicIndex] || {}).id, cmds
+      });
+      if (payload.length < 900000) localStorage.setItem(RESUME_KEY, payload);
+    } catch (e) { /* 저장 공간이 모자라면 조용히 넘어간다 */ }
+  }
+
+  let resumeTried = false;
+  function restoreResume() {
+    if (resumeTried || state.cmds.length) return;
+    resumeTried = true;
+    try {
+      const raw = localStorage.getItem(RESUME_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.cmds) || !d.cmds.length) return;
+      if (Date.now() - (d.ts || 0) > 7 * 86400000) { localStorage.removeItem(RESUME_KEY); return; }
+      if (d.topicId) {
+        const i = TOPICS.findIndex((t) => t.id === d.topicId);
+        if (i >= 0) state.topicIndex = i;
+      }
+      if (typeof d.bgIndex === 'number' && BACKGROUNDS[d.bgIndex]) {
+        state.bgIndex = d.bgIndex;
+        state.bgHex = BACKGROUNDS[d.bgIndex].hex;
+      }
+      state.cmds = d.cmds.map((o) => {
+        const c = Object.assign({ dist: 0 }, o);
+        if (c.regionData) {
+          const img = new Image();
+          img.onload = () => { c.region = img; replay(); };
+          img.src = c.regionData;
+          delete c.regionData;
+        }
+        return c;
+      });
+      applyBg();
+      renderTopic();
+      replay();
+      toast('그리던 그림을 이어서 그려요! 💾');
+    } catch (e) { /* ignore */ }
   }
 
   paintCanvas.addEventListener('pointerdown', (e) => {
@@ -456,7 +647,12 @@
     e.preventDefault();
     const p = pointOf(e);
 
-    if (state.tool === 'fill') { doFill(p); return; }
+    if (state.tool === 'fill') {
+      doFill(p);
+      if (state.mirror) doFill(mirrorPoint(p));
+      saveResume();
+      return;
+    }
     if (state.tool === 'stamp') { addStamp(p); return; }
 
     state.active = e.pointerId;
@@ -464,13 +660,24 @@
     const c = newCmd(state.tool, p);
     state.cmds.push(c);
     paintDot(paintCtx, c);
+    state.activeMirror = null;
+    if (state.mirror) {
+      const m = newCmd(state.tool, mirrorPoint(p));
+      m.color = c.color; m.colorName = c.colorName; m.fam = c.fam; m.hue0 = c.hue0;
+      m.mirrorOf = c;
+      state.cmds.push(m);
+      state.activeMirror = m;
+      paintDot(paintCtx, m);
+    }
     syncEmpty();
   }, { passive: false });
 
   paintCanvas.addEventListener('pointermove', (e) => {
     if (state.active !== e.pointerId) return;
     e.preventDefault();
-    const c = state.cmds[state.cmds.length - 1];
+    const c = state.activeMirror
+      ? state.cmds[state.cmds.length - 2]
+      : state.cmds[state.cmds.length - 1];
     if (!c || !c.pts) return;
     const p = pointOf(e);
     const last = c.pts[c.pts.length - 1];
@@ -478,14 +685,24 @@
     if (dx * dx + dy * dy < 1.4) return;
     c.pts.push(p);
     paintSeg(paintCtx, c, last, p);
+    if (state.activeMirror) {
+      const m = state.activeMirror;
+      const mp = mirrorPoint(p);
+      const mLast = m.pts[m.pts.length - 1];
+      m.pts.push(mp);
+      paintSeg(paintCtx, m, mLast, mp);
+    }
   }, { passive: false });
 
   function endPointer(e) {
     if (state.active !== e.pointerId) return;
     state.active = null;
     try { paintCanvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    const c = state.cmds[state.cmds.length - 1];
-    if (c && c.tool === 'eraser') markErased(c, state.cmds.length - 1);
+    for (let i = Math.max(0, state.cmds.length - 2); i < state.cmds.length; i++) {
+      if (state.cmds[i].tool === 'eraser') markErased(state.cmds[i], i);
+    }
+    state.activeMirror = null;
+    saveResume();
   }
   paintCanvas.addEventListener('pointerup', endPointer);
   paintCanvas.addEventListener('pointercancel', endPointer);
@@ -883,20 +1100,36 @@
     if (state.sound) chime(res.pct);
     // 🎯 오늘의 미션: 그림을 한 번 그려서 냈으면 '그림 놀이 1번'으로 친다(일치율과 상관없이).
     if (window.Mission) window.Mission.add('draw');
+    try { localStorage.removeItem(RESUME_KEY); } catch (e) { /* 제출한 그림은 이어 그리기에서 뺀다 */ }
 
-    // 🌟 놀이터 보상: 일치율 70% 이상이면 스티커 + 캐릭터 경험치를 바로 준다.
+    /* 최고 일치율 기록 + 스티커는 주제마다 하루 한 번만
+       (쉬운 주제를 반복해서 그려 모으는 것을 막는다) */
+    let isBest = false, alreadyToday = false;
+    if (window.App) {
+      const SD = window.App.SD;
+      if (!SD.drawBest || typeof SD.drawBest !== 'object') SD.drawBest = {};
+      if (!SD.drawRewarded || typeof SD.drawRewarded !== 'object') SD.drawRewarded = {};
+      if (res.pct > (SD.drawBest[topic.id] || 0)) { SD.drawBest[topic.id] = res.pct; isBest = true; }
+      alreadyToday = SD.drawRewarded[topic.id] === todayKey();
+      if (res.pct >= 70 && !alreadyToday) SD.drawRewarded[topic.id] = todayKey();
+      SD.drawSaved = (SD.drawSaved || 0) + 1;
+      window.App.writeSave();
+      window.App.checkAch();
+    }
+
     const line = $('rewardLine');
-    if (res.pct >= 70 && !state.awarded && window.App) {
+    if (res.pct >= 70 && !state.awarded && !alreadyToday && window.App) {
       state.awarded = true;
-      line.textContent = '🏷️ 스티커 +1 · 경험치 +1 받았어요!';
+      line.textContent = '🏷️ 스티커 +1 · 경험치 +1 받았어요!' + (isBest ? ' 🏆 최고 기록!' : '');
       setTimeout(() => window.App.earnReward('🎨', topic.word + ' 그림이 ' + res.pct + '%! 정말 잘 그렸어요!'), 420);
     } else if (res.pct >= 70) {
-      line.textContent = '🏷️ 스티커는 이미 받았어요!';
+      line.textContent = '🏷️ 오늘 이 주제 스티커는 이미 받았어요!' + (isBest ? ' 🏆 최고 기록을 세웠어요!' : ' 다른 주제에 도전해 봐요!');
     } else if (!state.awarded) {
       line.textContent = '70% 넘으면 스티커를 받아요. 한 번 더 그려볼까요?';
     } else {
       line.textContent = '';
     }
+    renderTopicInfo();
   }
 
   function inkBBox(canvas, step) {
@@ -989,10 +1222,19 @@
       }
     }
     if (window.App) {
-      window.App.SD.drawSaved = (window.App.SD.drawSaved || 0) + 1;
+      /* 저장만으로 스티커를 반복해서 받지 못하게: 자유 그림을 충분히 그렸을 때
+         하루 한 번만 준다. 주제 그림은 제출(일치율 70%+)로 받는다. */
+      const SD = window.App.SD;
+      if (!SD.drawRewarded || typeof SD.drawRewarded !== 'object') SD.drawRewarded = {};
+      const freeReward = state.mode === 'free' && state.cmds.length >= 3 &&
+        SD.drawRewarded.__free !== todayKey();
+      if (freeReward) {
+        SD.drawRewarded.__free = todayKey();
+        SD.drawSaved = (SD.drawSaved || 0) + 1;
+      }
       window.App.writeSave();
       window.App.checkAch();
-      if (!state.awarded) {
+      if (freeReward && !state.awarded) {
         state.awarded = true;
         const line = $('rewardLine');
         if (line) line.textContent = '🏷️ 저장 기념 스티커 +1 · 경험치 +1!';
@@ -1112,13 +1354,105 @@
     $('topicWord').textContent = t.word;
     drawHint();
     savePrefs();
+    renderTopicInfo();
+  }
+
+  function injectStyle() {
+    if ($('draw-e-css')) return;
+    const st = document.createElement('style');
+    st.id = 'draw-e-css';
+    st.textContent = [
+      '#ydraw .yd-level-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap;}',
+      '#ydraw .yd-lv-chip{font-family:Jua,sans-serif;border:2px solid #d7e6f5;background:#fff;border-radius:999px;padding:5px 10px;font-size:12px;color:#5d7291;cursor:pointer;min-height:34px;}',
+      '#ydraw .yd-lv-chip.active{border-color:#FF8A65;background:#FFF3E8;color:#e65100;}',
+      '#ydraw .yd-lv-chip small{opacity:.75;}',
+      '#ydraw .yd-mirror-chip{margin-left:auto;}',
+      '#ydraw .yd-mirror-chip.active{border-color:#7E57C2;background:#EFE7FF;color:#4527a0;}',
+      '#ydraw .yd-topic-info{font-size:11.5px;font-weight:800;color:#7f8ea8;line-height:1.45;}',
+      '#ydraw .yd-topic-info b{color:#e65100;}'
+    ].join('\n');
+    (document.head || document.body).appendChild(st);
+  }
+
+  function buildLevelRow() {
+    injectStyle();
+    const topicEl = document.querySelector('#ydraw .topic');
+    if (!topicEl || !topicEl.parentNode) return;
+    let row = $('ydLevelRow');
+    if (!row) {
+      row = document.createElement('div');
+      row.id = 'ydLevelRow';
+      row.className = 'yd-level-row';
+      if (topicEl.nextSibling) topicEl.parentNode.insertBefore(row, topicEl.nextSibling);
+      else topicEl.parentNode.appendChild(row);
+      const info = document.createElement('div');
+      info.id = 'ydTopicInfo';
+      info.className = 'yd-topic-info';
+      if (row.nextSibling) row.parentNode.insertBefore(info, row.nextSibling);
+      else row.parentNode.appendChild(info);
+    }
+    row.innerHTML = '';
+    LEVELS.forEach((lv) => {
+      const b = document.createElement('button');
+      b.className = 'yd-lv-chip' + (state.level === lv.id ? ' active' : '');
+      b.innerHTML = lv.label + ' <small>' + lv.sub + '</small>';
+      b.onclick = () => setLevel(lv.id);
+      row.appendChild(b);
+    });
+    const m = document.createElement('button');
+    m.className = 'yd-lv-chip yd-mirror-chip' + (state.mirror ? ' active' : '');
+    m.textContent = state.mirror ? '🪞 대칭 켜짐' : '🪞 대칭 그리기';
+    m.onclick = () => {
+      state.mirror = !state.mirror;
+      savePrefs();
+      buildLevelRow();
+      toast(state.mirror ? '대칭 그리기! 왼쪽에 그리면 오른쪽에도 그려져요 🪞' : '대칭 그리기를 껐어요');
+      if (state.sound) blip();
+    };
+    row.appendChild(m);
+    renderTopicInfo();
+  }
+
+  function renderTopicInfo() {
+    const info = $('ydTopicInfo');
+    if (!info) return;
+    const t = TOPICS[state.topicIndex];
+    if (!t || state.mode === 'free') { info.textContent = ''; return; }
+    const best = (window.App && window.App.SD.drawBest && window.App.SD.drawBest[t.id]) || 0;
+    const parts = [];
+    (t.shapes || []).forEach((sh) => { if (sh.p && parts.indexOf(sh.p) < 0) parts.push(sh.p); });
+    info.innerHTML = (best ? '🏆 최고 일치율 <b>' + best + '%</b>' : '아직 기록이 없어요. 첫 도전!') +
+      (state.level === 'hard' && parts.length ? ' · 그릴 것: ' + parts.join(' · ') : '');
+  }
+
+  async function setLevel(lv) {
+    if (lv === state.level) return;
+    if (state.mode === 'topic' && state.cmds.length) {
+      const ok = await confirmDialog('그림을 지우고 단계에 맞는 새 주제로 갈까요?');
+      if (!ok) { buildLevelRow(); return; }
+      clearAll();
+    }
+    state.level = lv;
+    if (window.App) { window.App.SD.drawLevel = lv; window.App.writeSave(); }
+    savePrefs();
+    buildLevelRow();
+    if (state.mode === 'topic') {
+      const pool = topicsOfLevel(lv);
+      if (pool.indexOf(state.topicIndex) < 0 && pool.length) {
+        state.topicIndex = pool[Math.floor(Math.random() * pool.length)];
+      }
+      renderTopic();
+      toast(LEVELS.filter((l) => l.id === lv)[0].label + ' 단계예요!');
+    }
   }
 
   function pickNextTopic() {
-    if (TOPICS.length < 2) return;
+    const pool = topicsOfLevel(state.level);
+    const list = pool.length >= 2 ? pool : TOPICS.map((t, i) => i);
+    if (list.length < 2) return;
     let idx = state.topicIndex;
     for (let tries = 0; tries < 30; tries++) {
-      idx = Math.floor(Math.random() * TOPICS.length);
+      idx = list[Math.floor(Math.random() * list.length)];
       if (idx !== state.topicIndex && state.recent.indexOf(idx) < 0) break;
     }
     state.recent.push(state.topicIndex);
@@ -1132,6 +1466,7 @@
     state.freeSaved = false;
     const line = $('rewardLine');
     if (line) line.textContent = '';
+    try { localStorage.removeItem(RESUME_KEY); } catch (e) { /* ignore */ }
     clearPaint();
     syncEmpty();
   }
@@ -1452,8 +1787,10 @@
     });
     $('btnUndo').addEventListener('click', () => {
       if (!state.cmds.length) { toast('되돌릴 그림이 없어요'); return; }
-      state.cmds.pop();
+      const last = state.cmds.pop();
+      if (last.mirrorOf && state.cmds[state.cmds.length - 1] === last.mirrorOf) state.cmds.pop();
       replay();
+      saveResume();
     });
     $('btnClear').addEventListener('click', onClear);
     $('btnNext').addEventListener('click', onNextTopic);
@@ -1506,6 +1843,10 @@
       return;
     }
     loadPrefs();
+    if (topicsOfLevel(state.level).indexOf(state.topicIndex) < 0) {
+      const pool = topicsOfLevel(state.level);
+      if (pool.length) state.topicIndex = pool[0];
+    }
     buildPalette();
     buildTools();
     buildSizes();
@@ -1513,10 +1854,11 @@
     buildStamps();
     applyBg();
     bind();
+    buildLevelRow();
     renderTopic();
     syncTools();
     setMode(state.mode);
-    requestAnimationFrame(() => { setupCanvas(); renderTopic(); });
+    requestAnimationFrame(() => { setupCanvas(); renderTopic(); restoreResume(); });
 
   }
 
@@ -1526,10 +1868,12 @@
 
   function open(mode) {
     if (window.App) App.show('ydraw');
+    buildLevelRow();
     setMode(mode === 'free' ? 'free' : 'topic');
     requestAnimationFrame(function () {
       setupCanvas();
       if (state.mode === 'topic') renderTopic();
+      restoreResume();
     });
     setTimeout(function () { setupCanvas(); }, 220);
   }
@@ -1537,9 +1881,18 @@
   window.Draw = {
     open: open,
     setMode: setMode,
+    setLevel: setLevel,
     submit: submit,
     savePng: savePng,
-    state: state
+    state: state,
+    _qa: function () {
+      return {
+        mode: state.mode, level: state.level, mirror: state.mirror,
+        topic: (TOPICS[state.topicIndex] || {}).word, topics: TOPICS.length,
+        pool: topicsOfLevel(state.level).length, cmds: state.cmds.length,
+        best: (window.App && window.App.SD.drawBest) || {}
+      };
+    }
   };
   if (window.App) window.App.openDraw = open;
 

@@ -1,10 +1,12 @@
-/* kids-app/js/duo.js — 🤝 둘이 같이하기 (4단계: 아빠랑 2인 같이하기 모드)
+/* kids-app/js/duo.js — 🤝 둘이 같이하기 (아빠랑 2인 같이하기 모드)
    폰 하나로 유아(1P · 분홍)와 아빠(2P · 파랑)가 함께 노는 3가지 놀이.
      ① 🃏 기억력 턴제 대결 — 번갈아 카드를 뒤집어 짝 맞추기, 맞추면 한 번 더!
      ② ⚡ 마주 보고 덧셈 대결 — 위쪽(아빠)은 180도 돌려 놓은 스플릿 화면, 먼저 정답!
-     ③ 🎨 둘이 이어 그리기 — 10초(또는 5획)씩 릴레이로 이어 그려 🖼️ 전시관에 저장
+     ③ 🎨 둘이 이어 그리기 — 번갈아 릴레이로 이어 그려 🖼️ 전시관에 저장(자동 저장·이어하기)
+   세 놀이 모두 난이도 3단계(쉬움 5~6살 / 보통 7살 / 도전 8~10살), 선택은 놀이별로 저장한다.
+   히어로 그림·카드 뒷면은 생성 일러스트(js/img-duo.js)를 필요할 때 불러온다.
    승패로 기분 상하지 않게 결과는 늘 둘 다 칭찬하고, 끝나면 App.earnReward 로 스티커·경험치를 준다.
-   저장: kidsapp4 에 duoMem·duoAdd·duoDraw 세 숫자만 더한다 → 예전 세이브(1~3단계)와 그대로 호환. */
+   저장: kidsapp4 기존 필드는 그대로 두고 duoMemDiff·duoAddDiff·duoDrawDiff 만 더한다. */
 (function () {
   'use strict';
 
@@ -22,6 +24,106 @@
 
   function duoTotal() { return (SD.duoMem || 0) + (SD.duoAdd || 0) + (SD.duoDraw || 0); }
 
+  var DIFF_LABEL = {
+    easy:   { label: '쉬움', age: '5~6살',  icon: '🌿' },
+    normal: { label: '보통', age: '7살',    icon: '🌊' },
+    hard:   { label: '도전', age: '8~10살', icon: '🔥' }
+  };
+  function savedDiff(key) {
+    return (SD[key] && DIFF_LABEL[SD[key]]) ? SD[key] : 'normal';
+  }
+
+  /* 난이도 선택 UI 스타일 (공통 style.css 를 건드리지 않고 주입) */
+  (function injectStyle() {
+    if (document.getElementById('duo-d-style')) return;
+    var st = document.createElement('style');
+    st.id = 'duo-d-style';
+    st.textContent =
+      '.duo-diff-row{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;}' +
+      '.duo-diff-btn{font-family:Jua,sans-serif;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);' +
+      'color:#fff;border-radius:14px;padding:8px 13px;font-size:.86rem;cursor:pointer;line-height:1.25;min-height:52px;}' +
+      '.duo-diff-btn small{display:block;font-size:.6rem;opacity:.78;}' +
+      '.duo-diff-btn.on{background:linear-gradient(135deg,#FFD93D,#FF9800);color:#5a3e00;border-color:#fff;}' +
+      '.duo-diff-desc{font-family:Jua,sans-serif;font-size:.68rem;color:rgba(255,255,255,.65);text-align:center;}' +
+      '.duo-hero-img{width:100%;border-radius:18px;max-height:190px;object-fit:cover;' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.35);display:block;}' +
+      '.duo-intro-img{width:170px;height:104px;object-fit:cover;border-radius:16px;' +
+      'box-shadow:0 6px 18px rgba(0,0,0,.35);}';
+    document.head.appendChild(st);
+  })();
+
+  /* 난이도 선택 줄을 만든다. defs: {easy:{desc},...}, cur: 현재 키, onPick(key) */
+  function diffSelector(defs, cur, onPick) {
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:5px;align-items:center;';
+    var row = document.createElement('div');
+    row.className = 'duo-diff-row';
+    Object.keys(DIFF_LABEL).forEach(function (key) {
+      var d = DIFF_LABEL[key];
+      var b = document.createElement('button');
+      b.className = 'duo-diff-btn' + (key === cur ? ' on' : '');
+      b.innerHTML = d.icon + ' ' + d.label + '<small>' + d.age + '</small>';
+      b.onclick = function () { onPick(key); };
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+    var desc = document.createElement('div');
+    desc.className = 'duo-diff-desc';
+    desc.textContent = DIFF_LABEL[cur].label + ' · ' + defs[cur].desc;
+    wrap.appendChild(desc);
+    return wrap;
+  }
+
+  /* ── 히어로 그림 · 카드 뒷면 (생성 일러스트) ── */
+  var imgLoading = null;
+  function ensureDuoImg(cb) {
+    if (window.DUO_IMG) { paintHero(); if (cb) cb(true); return; }
+    if (imgLoading) { if (cb) imgLoading.push(cb); return; }
+    imgLoading = cb ? [cb] : [];
+    var s = document.createElement('script');
+    s.src = 'js/img-duo.js';
+    s.onload = function () {
+      paintHero();
+      var q = imgLoading; imgLoading = null;
+      q.forEach(function (f) { f(true); });
+    };
+    s.onerror = function () { var q = imgLoading; imgLoading = null; q.forEach(function (f) { f(false); }); };
+    document.head.appendChild(s);
+  }
+  function paintHero() {
+    if (!window.DUO_IMG) return;
+    var body = document.querySelector('.duo-body');
+    if (body && !$('duo-hero-img')) {
+      var img = document.createElement('img');
+      img.id = 'duo-hero-img';
+      img.className = 'duo-hero-img';
+      img.src = window.DUO_IMG.hero;
+      img.alt = '아빠와 딸이 카드 놀이를 하는 그림';
+      if (body.children[1]) body.insertBefore(img, body.children[1]);
+      else body.appendChild(img);
+    }
+    ['dm-intro', 'da-intro', 'dd-intro'].forEach(function (id) {
+      var intro = $(id);
+      if (!intro) return;
+      var em = intro.querySelector('.dm-intro-em, .da-intro-em, .dd-intro-em');
+      if (em && !em.querySelector('img')) {
+        em.innerHTML = '';
+        var im = document.createElement('img');
+        im.className = 'duo-intro-img';
+        im.src = window.DUO_IMG.hero;
+        im.alt = '';
+        em.appendChild(im);
+      }
+    });
+    if (window.DUO_IMG.cardBack && !$('duo-cardback-style')) {
+      var st = document.createElement('style');
+      st.id = 'duo-cardback-style';
+      st.textContent = '.dm-card .mem-back{background-image:url(' + window.DUO_IMG.cardBack + ');' +
+        'background-size:cover;background-position:center;color:transparent;}';
+      document.head.appendChild(st);
+    }
+  }
+
   /* ══════════════════ 🤝 허브 ══════════════════ */
 
   function renderHub() {
@@ -32,12 +134,18 @@
   function openHub() {
     App.show('duo');
     renderHub();
+    ensureDuoImg();
   }
 
   function stopAll() {
-    stopDA();
+    stopDA(true);
+    DA.started = false;
     ddStopTimer();
+    if (DD.started) ddAutosave();
+    DD.started = false;
     DM.lock = false;
+    DM.started = false;
+    DM.token++;
   }
 
   function toHub() { stopAll(); openHub(); }
@@ -48,21 +156,43 @@
   var DM_THEMES = [
     { id: 'animal', name: '동물', list: ['🐱', '🐶', '🐸', '🦊', '🐼', '🦁', '🐮', '🐧'] },
     { id: 'fruit', name: '과일', list: ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉', '🍋', '🍑'] },
-    { id: 'car', name: '탈것', list: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁'] }
+    { id: 'car', name: '탈것', list: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁'] },
+    { id: 'food', name: '음식', list: ['🍕', '🍔', '🌭', '🍟', '🍦', '🍩', '🍰', '🍿'] }
   ];
-  var DM_COLS = 4, DM_PAIRS = 6;
+  var DM_COLS = 4;
+  var DM_DIFFS = {
+    easy:   { pairs: 4, peek: 2200, flipBack: 1400, desc: '4쌍(8장) · 처음에 카드 미리 보기' },
+    normal: { pairs: 6, peek: 0,    flipBack: 1000, desc: '6쌍(12장)' },
+    hard:   { pairs: 8, peek: 0,    flipBack: 650,  desc: '8쌍(16장) · 빨리 뒤집혀요' }
+  };
+  var dmDiff = savedDiff('duoMemDiff');
 
   var DM = {
     cards: [], open: [], lock: false, turn: 0, score: [0, 0],
-    pairs: DM_PAIRS, matched: 0, theme: 0, started: false, done: false
+    pairs: 6, matched: 0, theme: 0, started: false, done: false, token: 0
   };
 
   function dmIntro() {
     DM.started = false;
     DM.done = false;
+    DM.token++;
     show('dm-intro', 'flex');
     show('dm-game', 'none');
     show('dm-result', 'none');
+    ensureDuoImg();
+    var intro = $('dm-intro');
+    var old = $('dm-diff-box');
+    if (old) old.remove();
+    var box = diffSelector(DM_DIFFS, dmDiff, function (key) {
+      dmDiff = key;
+      SD.duoMemDiff = key;
+      App.writeSave();
+      dmIntro();
+    });
+    box.id = 'dm-diff-box';
+    var themes = $('dm-themes');
+    if (intro && themes) intro.insertBefore(box, themes);
+    else if (intro) intro.appendChild(box);
     dmThemes();
   }
 
@@ -82,7 +212,8 @@
   }
 
   function dmStart() {
-    DM.pairs = DM_PAIRS;
+    var def = DM_DIFFS[dmDiff];
+    DM.pairs = def.pairs;
     DM.matched = 0;
     DM.score = [0, 0];
     DM.open = [];
@@ -90,8 +221,10 @@
     DM.lock = false;
     DM.done = false;
     DM.started = true;
+    DM.token++;
+    var token = DM.token;
 
-    var pool = U.shuffle(DM_THEMES[DM.theme].list).slice(0, DM.pairs);
+    var pool = U.shuffle(DM_THEMES[DM.theme].list.slice()).slice(0, DM.pairs);
     DM.cards = U.shuffle(pool.concat(pool));
 
     show('dm-intro', 'none');
@@ -99,7 +232,26 @@
     show('dm-game', 'flex');
     dmBuild();
     dmScores();
-    dmStatus(NAMES[0] + '부터 시작! 카드를 두 장 뒤집어요 🃏');
+    if (def.peek > 0) {
+      /* 쉬움: 시작 전에 카드를 잠깐 보여 준다 */
+      DM.lock = true;
+      DM.cards.forEach(function (_, i) {
+        var c = dmCardEl(i);
+        if (c) c.classList.add('flipped');
+      });
+      dmStatus('👀 카드를 잘 봐요! 곧 뒤집혀요');
+      setTimeout(function () {
+        if (token !== DM.token || !DM.started) return;
+        DM.cards.forEach(function (_, i) {
+          var c = dmCardEl(i);
+          if (c && !c.classList.contains('matched')) c.classList.remove('flipped');
+        });
+        DM.lock = false;
+        dmStatus(NAMES[0] + '부터 시작! 카드를 두 장 뒤집어요 🃏');
+      }, def.peek);
+    } else {
+      dmStatus(NAMES[0] + '부터 시작! 카드를 두 장 뒤집어요 🃏');
+    }
   }
 
   function dmBuild() {
@@ -107,8 +259,11 @@
     if (!grid) return;
     var cols = DM_COLS, gap = 8;
     var vw = Math.min(window.innerWidth || 390, 440);
+    var rows = Math.ceil(DM.cards.length / cols);
     var sz = Math.floor((vw - 26 - (cols - 1) * gap) / cols);
-    sz = Math.max(52, Math.min(sz, 86));
+    /* 도전 16장(4줄)도 점수판·버튼까지 한 화면에 들어가게 */
+    var byH = Math.floor(((window.innerHeight || 844) - 270 - (rows - 1) * gap) / rows);
+    sz = Math.max(48, Math.min(sz, byH, 86));
     grid.style.gridTemplateColumns = 'repeat(' + cols + ',' + sz + 'px)';
     grid.style.gap = gap + 'px';
     grid.innerHTML = '';
@@ -154,7 +309,9 @@
     }
     DM.lock = true;
     var wa = dmCardEl(a), wb = dmCardEl(b);
+    var token = DM.token;
     setTimeout(function () {
+      if (token !== DM.token || !DM.started) return;
       if (wa) wa.classList.remove('flipped');
       if (wb) wb.classList.remove('flipped');
       DM.open = [];
@@ -162,7 +319,7 @@
       DM.turn = 1 - DM.turn;
       dmScores();
       dmStatus('아쉬워요! 이제 ' + NAMES[DM.turn] + ' 차례 👐');
-    }, 1000);
+    }, DM_DIFFS[dmDiff].flipBack);
   }
 
   function dmScores() {
@@ -217,27 +374,65 @@
 
   /* ══════════════════ ② ⚡ 마주 보고 덧셈 대결 ══════════════════ */
 
-  var DA_HANDICAP = 600;   /* 아빠가 문제를 보고 0.6초 참는 핸디캡(유아도 이길 수 있게) */
-  var DA_LIMIT = 8000;     /* 한 문제 제한 시간 */
+  /* 아빠 핸디캡: 쉬움 0.9초 · 보통 0.6초 · 도전 0.3초만 참는다 */
+  var DA_DIFFS = {
+    easy:   { total: 5,  handicap: 900, limit: 10000, retry: true,  desc: '5문제 · 합 10 이하 · 틀려도 다시 골라요 · 아빠 0.9초 참기' },
+    normal: { total: 7,  handicap: 600, limit: 8000,  retry: false, desc: '7문제 · 합 20 이하(받아올림) · 아빠 0.6초 참기' },
+    hard:   { total: 10, handicap: 300, limit: 6000,  retry: false, desc: '10문제 · 두 자리 덧셈·뺄셈 · 아빠 0.3초 참기' }
+  };
+  var daDiff = savedDiff('duoAddDiff');
+  function daDef() { return DA_DIFFS[daDiff]; }
 
   var DA = {
-    total: 5, round: 0, a: 0, b: 0, ans: 0, order: [[], []], score: [0, 0],
+    total: 5, round: 0, a: 0, b: 0, ans: 0, op: '+', order: [[], []], score: [0, 0],
     locked: [false, false], roundDone: false, started: false, done: false,
-    tid: null, left: 0
+    tid: null, left: 0, nextTimer: null, handicapTimer: null, token: 0
   };
 
   function daIntro() {
-    stopDA();
+    stopDA(true);
     DA.started = false;
     DA.done = false;
     show('da-intro', 'flex');
     show('da-game', 'none');
     show('da-result', 'none');
+    ensureDuoImg();
+    var intro = $('da-intro');
+    if (!intro) return;
+    var desc = intro.querySelector('.da-intro-d');
+    if (desc) {
+      desc.innerHTML = '위쪽은 아빠 자리(글자가 180도 돌아가요). 같은 문제가 동시에 뜨고, ' +
+        '<b>먼저 정답을 누른 쪽이 +1점!</b> 아빠는 ' + (daDef().handicap / 1000) + '초만 참아요 🙌';
+    }
+    var oldRow = intro.querySelector('.da-intro-row');
+    if (oldRow) oldRow.style.display = 'none';
+    var old = $('da-diff-box');
+    if (old) old.remove();
+    var box = diffSelector(DA_DIFFS, daDiff, function (key) {
+      daDiff = key;
+      SD.duoAddDiff = key;
+      App.writeSave();
+      daIntro();
+    });
+    box.id = 'da-diff-box';
+    intro.appendChild(box);
+    var startBtn = document.createElement('button');
+    startBtn.className = 'gbtn gpk';
+    startBtn.style.cssText = 'padding:13px 30px;font-size:1rem;';
+    startBtn.textContent = '시작! ⚡ ' + DIFF_LABEL[daDiff].label + ' ' + daDef().total + '문제';
+    startBtn.onclick = function () { daStart(daDiff); };
+    box.appendChild(startBtn);
   }
 
-  function daStart(total) {
-    stopDA();
-    DA.total = (total === 7) ? 7 : 5;
+  /* arg: 'easy'|'normal'|'hard' 또는 예전 버튼의 5/7/10 */
+  function daStart(arg) {
+    var key = DIFF_LABEL[arg] ? arg : arg === 7 ? 'normal' : arg === 10 ? 'hard' : arg === 5 ? 'easy' : daDiff;
+    daDiff = key;
+    SD.duoAddDiff = key;
+    App.writeSave();
+    stopDA(true);
+    DA.token++;
+    DA.total = daDef().total;
     DA.round = 0;
     DA.score = [0, 0];
     DA.locked = [false, false];
@@ -292,20 +487,43 @@
     DA.roundDone = false;
     setText('da-round', '문제 ' + DA.round + ' / ' + DA.total);
 
-    var hard = DA.total >= 7;
-    var cap = hard ? 13 : 10;                 /* 5문제: 합 10 이하(받아올림 없음) · 7문제: 합 13 이하 */
-    DA.a = 1 + U.randInt(hard ? 8 : 5);
-    DA.b = 1 + U.randInt(Math.max(1, cap - DA.a));
-    DA.ans = DA.a + DA.b;
+    if (daDiff === 'easy') {
+      DA.op = '+';
+      DA.a = 1 + U.randInt(5);
+      DA.b = 1 + U.randInt(Math.max(1, 10 - DA.a));
+      DA.ans = DA.a + DA.b;
+    } else if (daDiff === 'normal') {
+      DA.op = '+';
+      DA.a = 3 + U.randInt(10);                       /* 3~12, 받아올림 포함 합 20 이하 */
+      DA.b = 3 + U.randInt(Math.max(1, 20 - DA.a - 2));
+      DA.ans = DA.a + DA.b;
+    } else if (Math.random() < 0.5) {
+      DA.op = '+';
+      DA.a = 11 + U.randInt(29);                      /* 두 자리 덧셈, 합 70 이하 */
+      DA.b = 11 + U.randInt(Math.max(1, 70 - DA.a - 10));
+      DA.ans = DA.a + DA.b;
+    } else {
+      DA.op = '−';
+      DA.a = 21 + U.randInt(49);                      /* 두 자리 뺄셈 */
+      DA.b = 11 + U.randInt(Math.max(1, DA.a - 15));
+      DA.ans = DA.a - DA.b;
+    }
 
-    var wrongs = [], guard = 0;
+    var offsets = daDiff === 'hard' ? [1, -1, 2, -2, 10, -10] : [1, -1, 2, -2, 3, -3];
+    U.shuffle(offsets);
+    var wrongs = [];
+    offsets.forEach(function (off) {
+      var d = DA.ans + off;
+      if (wrongs.length < 3 && d >= 0 && wrongs.indexOf(d) < 0) wrongs.push(d);
+    });
+    var guard = 0;
     while (wrongs.length < 3 && guard++ < 90) {
-      var d = DA.ans + (U.randInt(7) - 3);
-      if (d !== DA.ans && d >= 0 && wrongs.indexOf(d) < 0) wrongs.push(d);
+      var d2 = DA.ans + guard + 1;
+      if (wrongs.indexOf(d2) < 0) wrongs.push(d2);
     }
     DA.order = [U.shuffle([DA.ans].concat(wrongs)), U.shuffle([DA.ans].concat(wrongs))];
 
-    var q = DA.a + ' + ' + DA.b + ' = ?';
+    var q = DA.a + ' ' + DA.op + ' ' + DA.b + ' = ?';
     setText('da-q-b', q);
     setText('da-q-t', q);
     daRenderChoices(0);
@@ -315,29 +533,31 @@
     daLockSide(0, false);
     daLockSide(1, true);
     daFb(0, '먼저 눌러요! ⚡', '');
-    daFb(1, '🙌 아빠는 0.6초만 참아요', '');
+    daFb(1, '🙌 아빠는 ' + (daDef().handicap / 1000) + '초만 참아요', '');
 
-    DA.left = DA_LIMIT;
+    DA.left = daDef().limit;
     daPaintTime();
 
-    setTimeout(function () {
-      if (DA.roundDone || !DA.started) return;
+    clearTimeout(DA.handicapTimer);
+    var token = DA.token, round = DA.round;
+    DA.handicapTimer = setTimeout(function () {
+      if (token !== DA.token || round !== DA.round || DA.roundDone || !DA.started) return;
       daLockSide(1, false);
       daFb(1, '이제 눌러요! ⚡', '');
-    }, DA_HANDICAP);
+    }, daDef().handicap);
 
-    stopDA();
+    clearInterval(DA.tid);
     DA.tid = setInterval(function () {
       DA.left -= 100;
       daPaintTime();
-      if (DA.left <= 0) { stopDA(); daTimeout(); }
+      if (DA.left <= 0) { clearInterval(DA.tid); DA.tid = null; daTimeout(); }
     }, 100);
   }
 
   function daPaintTime() {
     var f = $('da-timefill');
     if (!f) return;
-    var pct = Math.max(0, Math.min(100, DA.left / DA_LIMIT * 100));
+    var pct = Math.max(0, Math.min(100, DA.left / daDef().limit * 100));
     f.style.width = pct + '%';
     f.style.background = pct > 50 ? 'linear-gradient(90deg,#FFD93D,#FF9800)'
       : pct > 20 ? 'linear-gradient(90deg,#FF9800,#f44336)'
@@ -355,8 +575,17 @@
     });
   }
 
+  function daScheduleNext(ms) {
+    clearTimeout(DA.nextTimer);
+    var token = DA.token;
+    DA.nextTimer = setTimeout(function () {
+      if (token === DA.token && DA.started) daNext();
+    }, ms);
+  }
+
   function daAnswer(side, v, btn) {
     if (!DA.started || DA.done || DA.roundDone || DA.locked[side]) return;
+    if (btn && btn.classList.contains('wrong')) return;
     if (v === DA.ans) {
       DA.roundDone = true;
       stopDA();
@@ -370,15 +599,29 @@
       daScores();
       U.beep('combo');
       if (window.Mission) window.Mission.add('math');
-      setTimeout(daNext, 1300);
+      daScheduleNext(1300);
+      return;
+    }
+    if (btn) btn.classList.add('wrong');
+    U.beep('ng');
+    if (daDef().retry) {
+      /* 쉬움: 틀린 보기만 지우고 다시 고를 수 있다 */
+      daFb(side, '괜찮아요! 다른 답을 골라봐요 💪', 'bad');
       return;
     }
     DA.locked[side] = true;
-    if (btn) btn.classList.add('wrong');
     var box = $('da-ch-' + SIDE_ID[side]);
     if (box) box.classList.add('wait');
-    daFb(side, '괜찮아요! 다시 생각해 봐요', 'bad');
-    U.beep('ng');
+    daFb(side, '아쉬워요! 이번 문제는 상대 차례예요', 'bad');
+    if (DA.locked[0] && DA.locked[1]) {
+      /* 둘 다 틀리면 제한 시간까지 기다리지 않고 바로 다음 문제로 */
+      DA.roundDone = true;
+      stopDA();
+      daReveal();
+      daFb(0, '둘 다 아쉬워요! 정답은 ' + DA.ans, 'bad');
+      daFb(1, '둘 다 아쉬워요! 정답은 ' + DA.ans, 'bad');
+      daScheduleNext(1400);
+    }
   }
 
   function daTimeout() {
@@ -390,11 +633,11 @@
     daFb(0, '⏰ 아쉬워요! 정답은 ' + DA.ans, 'bad');
     daFb(1, '⏰ 아쉬워요! 정답은 ' + DA.ans, 'bad');
     U.beep('ng');
-    setTimeout(daNext, 1500);
+    daScheduleNext(1500);
   }
 
   function daFinish() {
-    stopDA();
+    stopDA(true);
     DA.started = false;
     DA.done = true;
     SD.duoAdd = (SD.duoAdd || 0) + 1;
@@ -407,17 +650,28 @@
       sub = '둘 다 똑같이 빨랐어요! 오늘은 진짜 짝꿍이네요 ✨';
     } else if (s[0] > s[1]) {
       em = '🎉'; title = '유아 승리!';
-      sub = '유아는 손가락이 번개 같아요! · 아빠는 0.6초 참고도 정확했어요 💙';
+      sub = '유아는 손가락이 번개 같아요! · 아빠도 끝까지 같이해 줘서 고마워요 💙';
     } else {
       em = '🎉'; title = '아빠 승리!';
-      sub = '아빠는 0.6초 참고도 빨랐어요! · 유아도 끝까지 씩씩하게 했어요 💗';
+      sub = '아빠는 ' + (daDef().handicap / 1000) + '초 참고도 빨랐어요! · 유아도 끝까지 씩씩하게 했어요 💗';
     }
     setText('da-r-em', em);
-    setText('da-r-title', title);
+    setText('da-r-title', title + ' (' + DIFF_LABEL[daDiff].label + ')');
     setText('da-r-score', '유아 ' + s[0] + ' : ' + s[1] + ' 아빠');
     setText('da-r-sub', sub);
     show('da-game', 'none');
     show('da-result', 'flex');
+    /* 결과 버튼을 현재 난이도 기준으로 다시 연결 */
+    var rbtns = $('da-result') ? $('da-result').querySelectorAll('button') : [];
+    if (rbtns[0]) {
+      rbtns[0].textContent = '🔁 한 번 더 (' + DIFF_LABEL[daDiff].label + ')';
+      rbtns[0].onclick = function () { daStart(daDiff); };
+    }
+    if (rbtns[1]) {
+      rbtns[1].textContent = '🎚 난이도 바꾸기';
+      rbtns[1].onclick = function () { daIntro(); };
+    }
+    if (rbtns[2]) rbtns[2].onclick = function () { backHome(); };
     renderHub();
     U.doConfetti();
     U.beep('win');
@@ -426,9 +680,16 @@
     }, 420);
   }
 
-  function stopDA() {
+  function stopDA(clearPending) {
     clearInterval(DA.tid);
     DA.tid = null;
+    clearTimeout(DA.handicapTimer);
+    DA.handicapTimer = null;
+    if (clearPending) {
+      clearTimeout(DA.nextTimer);
+      DA.nextTimer = null;
+      DA.token++;
+    }
   }
 
   /* ══════════════════ ③ 🎨 둘이 이어 그리기 ══════════════════ */
@@ -436,27 +697,150 @@
   var DD_TOPICS = [
     { em: '🐉', word: '공룡' }, { em: '👨‍👧', word: '우리 가족' }, { em: '🌈', word: '무지개' },
     { em: '🍰', word: '케이크' }, { em: '🚀', word: '로켓' }, { em: '🐙', word: '문어' },
-    { em: '🏰', word: '성' }, { em: '🌻', word: '해바라기' }, { em: '🐟', word: '물고기' }
+    { em: '🏰', word: '성' }, { em: '🌻', word: '해바라기' }, { em: '🐟', word: '물고기' },
+    { em: '🛰️', word: '우주 정거장', hard: true }, { em: '🎡', word: '관람차', hard: true },
+    { em: '🏴‍☠️', word: '해적선', hard: true }, { em: '🤖', word: '로봇', hard: true },
+    { em: '🌉', word: '무지개 다리', hard: true }, { em: '⛄', word: '눈사람 가족', hard: true }
   ];
   var DD_SIZES = [5, 10, 18];
-  var DD_TURN_SEC = 10, DD_TURN_STROKES = 5;
+  var DD_DIFFS = {
+    easy:   { sec: 15, strokes: 7, desc: '15초씩 또는 7획씩 · 쉬운 주제' },
+    normal: { sec: 10, strokes: 5, desc: '10초씩 또는 5획씩' },
+    hard:   { sec: 6,  strokes: 3, desc: '6초씩 또는 3획씩 · 어려운 주제도 나와요' }
+  };
+  var ddDiff = savedDiff('duoDrawDiff');
+  function ddDef() { return DD_DIFFS[ddDiff]; }
+  function ddTopicPool() {
+    if (ddDiff === 'easy') return DD_TOPICS.slice(0, 6);
+    if (ddDiff === 'hard') return DD_TOPICS;
+    return DD_TOPICS.filter(function (t) { return !t.hard; });
+  }
   var DRAW_KEY = 'yua-draw-gallery-v1';   /* 그림 놀이·전시관과 같은 앨범 */
+  var DD_SAVE_KEY = 'kids-duo-draw-autosave-v1';
 
   var DD = {
     topic: 0, turn: 0, mode: 'time', strokes: [], cur: null, drawing: false,
-    left: DD_TURN_SEC, tid: null, strokesTurn: 0, waiting: false, saved: false,
+    left: 10, tid: null, strokesTurn: 0, waiting: false, saved: false,
     size: 1, started: false, w: 0, h: 0, dpr: 1, ctx: null, clearArm: 0
   };
 
+  /* ── 자동 저장 · 이어 그리기 ── */
+  function ddAutosave() {
+    if (!DD.strokes.length) { ddClearAutosave(); return; }
+    try {
+      var strokes = DD.strokes.map(function (s) {
+        var pts = s.pts;
+        if (pts.length > 300) pts = pts.filter(function (_, i) { return i % 2 === 0 || i === pts.length - 1; });
+        return { c: s.c, w: s.w, pts: pts.map(function (p) {
+          return { x: Math.round(p.x), y: Math.round(p.y) };
+        }) };
+      });
+      localStorage.setItem(DD_SAVE_KEY, JSON.stringify({
+        topic: DD.topic, turn: DD.turn, mode: DD.mode, diff: ddDiff,
+        strokes: strokes, strokesTurn: DD.strokesTurn, waiting: DD.waiting,
+        size: DD.size, at: Date.now()
+      }));
+    } catch (e) { /* 저장 공간이 모자라도 놀이는 계속 */ }
+  }
+  function ddClearAutosave() {
+    try { localStorage.removeItem(DD_SAVE_KEY); } catch (e) {}
+  }
+  function ddSavedDraw() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DD_SAVE_KEY) || 'null');
+      if (d && Array.isArray(d.strokes) && d.strokes.length) return d;
+    } catch (e) {}
+    return null;
+  }
+
   function ddIntro() {
     ddStopTimer();
+    if (DD.started) ddAutosave();
     DD.started = false;
     DD.waiting = false;
     show('dd-intro', 'flex');
     show('dd-game', 'none');
+    ensureDuoImg();
+    var intro = $('dd-intro');
+    if (!intro) return;
+    var old = $('dd-diff-box');
+    if (old) old.remove();
+    var box = diffSelector(DD_DIFFS, ddDiff, function (key) {
+      ddDiff = key;
+      SD.duoDrawDiff = key;
+      App.writeSave();
+      ddIntro();
+    });
+    box.id = 'dd-diff-box';
+    var row = intro.querySelector('.da-intro-row');
+    if (row) intro.insertBefore(box, row);
+    else intro.appendChild(box);
+    /* 모드 버튼 문구를 현재 난이도 수치로 */
+    if (row) {
+      var btns = row.querySelectorAll('button');
+      if (btns[0]) {
+        btns[0].innerHTML = '⏱ ' + ddDef().sec + '초씩<br><small>시간이 다 되면 교대</small>';
+        btns[0].onclick = function () { ddStart('time'); };
+      }
+      if (btns[1]) {
+        btns[1].innerHTML = '✏️ ' + ddDef().strokes + '획씩<br><small>' + ddDef().strokes + '획을 그으면 교대</small>';
+        btns[1].onclick = function () { ddStart('stroke'); };
+      }
+    }
+    var saved = ddSavedDraw();
+    if (saved) {
+      var rb = document.createElement('button');
+      rb.className = 'gbtn gg';
+      rb.style.cssText = 'padding:11px 20px;font-size:.92rem;';
+      rb.textContent = '💾 이어 그리기 (' + saved.strokes.length + '획 그렸어요)';
+      rb.onclick = function () { ddResume(saved); };
+      box.appendChild(rb);
+    }
+  }
+
+  function ddResume(saved) {
+    if (saved.diff && DIFF_LABEL[saved.diff]) {
+      ddDiff = saved.diff;
+      SD.duoDrawDiff = ddDiff;
+      App.writeSave();
+    }
+    DD.mode = saved.mode === 'stroke' ? 'stroke' : 'time';
+    DD.turn = saved.turn === 1 ? 1 : 0;
+    DD.topic = (typeof saved.topic === 'number' && DD_TOPICS[saved.topic]) ? saved.topic : 0;
+    DD.strokes = saved.strokes;
+    DD.cur = null;
+    DD.drawing = false;
+    DD.strokesTurn = saved.strokesTurn || 0;
+    DD.waiting = !!saved.waiting;
+    DD.saved = false;
+    DD.size = (typeof saved.size === 'number') ? saved.size : 1;
+    DD.left = ddDef().sec;
+    DD.started = true;
+    DD.clearArm = 0;
+    show('dd-intro', 'none');
+    show('dd-game', 'flex');
+    setText('dd-topic', DD_TOPICS[DD.topic].em + ' ' + DD_TOPICS[DD.topic].word);
+    setText('dd-saved', '💾 이어서 그려요!');
+    ddPaintSizes();
+    ddBind();
+    ddTurnUI();
+    updateCount();
+    if (DD.waiting) {
+      var next = 1 - DD.turn;
+      setText('dd-banner-title', '다음 사람 차례!');
+      setText('dd-banner-sub', NAMES[next] + '가 ' + (next === 0 ? '분홍색' : '파란색') + '으로 이어서 그려요.');
+      var b = $('dd-banner');
+      if (b) b.classList.add('show');
+    } else hideBanner();
+    setTimeout(function () {
+      ddResize();
+      ddRepaint();
+      if (DD.mode === 'time' && !DD.waiting) ddStartTimer();
+    }, 30);
   }
 
   function ddStart(mode) {
+    ddClearAutosave();
     DD.mode = (mode === 'stroke') ? 'stroke' : 'time';
     DD.turn = 0;
     DD.strokes = [];
@@ -465,9 +849,9 @@
     DD.strokesTurn = 0;
     DD.waiting = false;
     DD.saved = false;
-    DD.left = DD_TURN_SEC;
+    DD.left = ddDef().sec;
     DD.started = true;
-    DD.topic = U.randInt(DD_TOPICS.length);
+    DD.topic = DD_TOPICS.indexOf(ddTopicPool()[U.randInt(ddTopicPool().length)]);
     DD.clearArm = 0;
     var cb = $('dd-clear');
     if (cb) cb.textContent = '🧹 처음부터';
@@ -592,20 +976,21 @@
     if (DD.mode === 'stroke') {
       DD.strokesTurn++;
       updateCount();
-      if (DD.strokesTurn >= DD_TURN_STROKES) ddEndTurn(DD_TURN_STROKES + '획을 다 그렸어요!');
+      if (DD.strokesTurn >= ddDef().strokes) ddEndTurn(ddDef().strokes + '획을 다 그렸어요!');
     }
+    ddAutosave();
   }
 
   function ddStartTimer() {
     ddStopTimer();
-    DD.left = DD_TURN_SEC;
+    DD.left = ddDef().sec;
     updateCount();
     DD.tid = setInterval(function () {
       DD.left--;
       updateCount();
       if (DD.left <= 0) {
         ddStopTimer();
-        ddEndTurn(DD_TURN_SEC + '초가 지났어요!');
+        ddEndTurn(ddDef().sec + '초가 지났어요!');
       }
     }, 1000);
   }
@@ -617,7 +1002,7 @@
 
   function updateCount() {
     if (DD.mode === 'time') setText('dd-count', '⏱ ' + Math.max(0, DD.left));
-    else setText('dd-count', '✏️ ' + DD.strokesTurn + '/' + DD_TURN_STROKES);
+    else setText('dd-count', '✏️ ' + DD.strokesTurn + '/' + ddDef().strokes);
   }
 
   function ddTurnUI() {
@@ -625,7 +1010,7 @@
     if (p0) p0.classList.toggle('active', DD.turn === 0);
     if (p1) p1.classList.toggle('active', DD.turn === 1);
     setText('dd-hint', NAMES[DD.turn] + '가 ' + (DD.turn === 0 ? '분홍색' : '파란색') + '으로 그려요 · ' +
-      (DD.mode === 'time' ? DD_TURN_SEC + '초 안에!' : DD_TURN_STROKES + '획까지!'));
+      (DD.mode === 'time' ? ddDef().sec + '초 안에!' : ddDef().strokes + '획까지!'));
   }
 
   function ddPaintSizes() {
@@ -659,6 +1044,7 @@
     var b = $('dd-banner');
     if (b) b.classList.add('show');
     U.beep('ok');
+    ddAutosave();
   }
 
   function ddNextTurn() {
@@ -669,6 +1055,7 @@
     ddTurnUI();
     if (DD.mode === 'time') ddStartTimer();
     else updateCount();
+    ddAutosave();
   }
 
   function hideBanner() {
@@ -677,19 +1064,28 @@
   }
 
   function ddTopic() {
+    var pool = ddTopicPool();
     var n = DD.topic;
     var guard = 0;
-    while (n === DD.topic && guard++ < 20) n = U.randInt(DD_TOPICS.length);
+    while (n === DD.topic && guard++ < 20) {
+      n = DD_TOPICS.indexOf(pool[U.randInt(pool.length)]);
+    }
     DD.topic = n;
     setText('dd-topic', DD_TOPICS[n].em + ' ' + DD_TOPICS[n].word);
     U.beep('ok');
+    ddAutosave();
   }
 
   function ddUndo() {
     if (!DD.strokes.length) return;
     DD.strokes.pop();
+    if (DD.mode === 'stroke' && DD.strokesTurn > 0) {
+      DD.strokesTurn--;
+      updateCount();
+    }
     ddRepaint();
     U.beep('ok');
+    ddAutosave();
   }
 
   function ddClear() {
@@ -707,6 +1103,9 @@
     if (btn) btn.textContent = '🧹 처음부터';
     DD.strokes = [];
     DD.strokesTurn = 0;
+    DD.waiting = false;
+    hideBanner();
+    ddClearAutosave();
     ddRepaint();
     updateCount();
   }
@@ -773,6 +1172,7 @@
       return;
     }
     DD.saved = true;
+    ddClearAutosave();
     SD.duoDraw = (SD.duoDraw || 0) + 1;
     App.writeSave();
     if (window.Exhibit && window.Exhibit.refreshCount) window.Exhibit.refreshCount();
@@ -829,20 +1229,25 @@
         mem: {
           started: DM.started, done: DM.done, turn: DM.turn, score: DM.score.slice(),
           matched: DM.matched, pairs: DM.pairs, open: DM.open.slice(), lock: DM.lock,
-          cards: DM.cards.slice(), theme: DM.theme
+          cards: DM.cards.slice(), theme: DM.theme, diff: dmDiff
         },
         add: {
           started: DA.started, done: DA.done, round: DA.round, total: DA.total,
-          score: DA.score.slice(), ans: DA.ans, roundDone: DA.roundDone,
-          locked: DA.locked.slice(), left: DA.left, handicap: DA_HANDICAP
+          score: DA.score.slice(), ans: DA.ans, a: DA.a, b: DA.b, op: DA.op,
+          roundDone: DA.roundDone, locked: DA.locked.slice(), left: DA.left,
+          handicap: daDef().handicap, limit: daDef().limit, diff: daDiff
         },
         draw: {
           started: DD.started, turn: DD.turn, mode: DD.mode, strokes: DD.strokes.length,
           strokesTurn: DD.strokesTurn, left: DD.left, waiting: DD.waiting, saved: DD.saved,
           topic: DD_TOPICS[DD.topic].word, size: DD.size, sizePx: DD_SIZES[DD.size],
+          diff: ddDiff, sec: ddDef().sec, strokesPerTurn: ddDef().strokes,
+          autosaved: !!ddSavedDraw(),
           canvas: { w: DD.w, h: DD.h }
         },
-        save: { duoMem: SD.duoMem, duoAdd: SD.duoAdd, duoDraw: SD.duoDraw, total: duoTotal() }
+        imgLoaded: !!window.DUO_IMG,
+        save: { duoMem: SD.duoMem, duoAdd: SD.duoAdd, duoDraw: SD.duoDraw, total: duoTotal(),
+          duoMemDiff: SD.duoMemDiff, duoAddDiff: SD.duoAddDiff, duoDrawDiff: SD.duoDrawDiff }
       };
     },
     _memFlip: dmFlip,

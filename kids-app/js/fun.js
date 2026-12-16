@@ -1,6 +1,7 @@
 /* kids-app/js/fun.js — 🃏 기억력 카드 · 🎈 풍선 · 🔍 틀린그림찾기 · 🌀 미로
-   2026-11-26 개선: 3D 뒤집기·테마/난이도, 황금·무지개·폭탄 풍선, 5스테이지+힌트,
-   매번 새로 생기는 미로 + 손가락 드래그(벽에 닿으면 미끄러짐) + 발자국 */
+   난이도는 쉬움(5~6살)/보통(7살)/도전(8~10살) 3단계로 통일하고 게임별로 저장한다
+   (SD.memDiff·balDiff·diffLevel·mazeLevel — 새 필드만 추가, kidsapp4 호환).
+   생성 일러스트(img-*.js)가 등록돼 있으면 배경·카드 뒷면에 쓰고, 없으면 기존 색으로 간다. */
 (function () {
   'use strict';
 
@@ -9,14 +10,52 @@
   var $id = function (x) { return document.getElementById(x); };
   var setText = function (x, v) { var e = $id(x); if (e) e.textContent = v; };
 
+  /* 공통 CSS를 건드리지 않고 이 파일 전용 스타일만 주입한다 */
+  function injectFunStyle() {
+    if (document.getElementById('fun-c-style')) return;
+    try {
+      var img = window.KIDS_IMG || {};
+      var css = '.fun-diff-sel{outline:3px solid #FFD93D!important;outline-offset:2px;}' +
+        '.fun-age{display:block;font-size:.68rem;opacity:.85;margin-top:1px;}';
+      if (img.memoryCardback) {
+        css += '.mem-back{background-image:url("' + img.memoryCardback + '")!important;' +
+          'background-size:cover!important;background-position:center!important;color:transparent!important;}';
+      }
+      if (img.balloonSky) {
+        css += '#bal-field{background-image:url("' + img.balloonSky + '");' +
+          'background-size:cover;background-position:center bottom;border-radius:14px;}';
+      }
+      var st = document.createElement('style');
+      st.id = 'fun-c-style';
+      st.textContent = css;
+      document.head.appendChild(st);
+    } catch (e) {}
+  }
+  /* 시작 화면 난이도 버튼(공통 index.html 소유)에 연령 힌트·선택 표시를 입힌다 */
+  function paintDiffButtons(container, labels, selIdx) {
+    var box = typeof container === 'string' ? $id(container) : container;
+    if (!box) return;
+    var btns = box.querySelectorAll ? box.querySelectorAll('button') : [];
+    for (var i = 0; i < btns.length && i < labels.length; i++) {
+      btns[i].innerHTML = labels[i];
+      if (i === selIdx) btns[i].classList.add('fun-diff-sel');
+      else btns[i].classList.remove('fun-diff-sel');
+    }
+  }
+
   /* ══════════════════ 🃏 기억력 카드 ══════════════════ */
 
   var MEM_THEMES = [
-    { id: 'animal', name: '동물', list: ['🐱', '🐶', '🐸', '🦊', '🐼', '🦁', '🐮', '🐧', '🦋', '🐠'] },
-    { id: 'fruit', name: '과일', list: ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉', '🍋', '🍑', '🥝', '🍒'] },
-    { id: 'car', name: '탈것', list: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁', '🚒', '🚑'] }
+    { id: 'animal', name: '동물', list: ['🐱', '🐶', '🐸', '🦊', '🐼', '🦁', '🐮', '🐧', '🦋', '🐠', '🦔', '🐢', '🦉', '🐙', '🦀', '🐰'] },
+    { id: 'fruit', name: '과일', list: ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉', '🍋', '🍑', '🥝', '🍒', '🍐', '🥭', '🍍', '🫐', '🍈', '🥥'] },
+    { id: 'car', name: '탈것', list: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁', '🚒', '🚑', '🚕', '🚚', '🚓', '⛵', '🛴', '🚜'] }
   ];
-  var MEM_DIFFS = [{ cols: 4, rows: 3, label: '쉬움' }, { cols: 4, rows: 4, label: '보통' }, { cols: 5, rows: 4, label: '도전' }];
+  /* 도전 6×5=15쌍: 8~10살도 외울 맛이 나게. peek=처음 보여 주는 시간, flip=틀렸을 때 뒤집히기까지 */
+  var MEM_DIFFS = [
+    { cols: 4, rows: 3, label: '쉬움', age: '5~6살', peek: 2400, flip: 900 },
+    { cols: 4, rows: 4, label: '보통', age: '7살', peek: 1600, flip: 800 },
+    { cols: 6, rows: 5, label: '도전', age: '8~10살', peek: 1300, flip: 600 }
+  ];
 
   var memTheme = 0, memDiff = 1, memPairs = 8, memCards = [], memOpen = [], memMatched = 0,
     memTries = 0, memTid = null, memEl = 0, memLocked = false;
@@ -49,16 +88,29 @@
       b.className = 'gbtn ' + (i === memTheme ? 'gp' : 'gb');
       b.style.padding = '8px 16px';
       b.textContent = (i === memTheme ? '✅ ' : '') + t.name;
-      b.onclick = function () { memTheme = i; buildThemes(); };
+      b.onclick = function () {
+        memTheme = i;
+        App.SD.memTheme = i; App.writeSave();
+        buildThemes();
+      };
       box.appendChild(b);
     });
   }
 
   function memDiffSel() {
+    injectFunStyle();
     $id('mem-diff-sel').style.display = 'flex';
     $id('mem-game').style.display = 'none';
     memClear();
     buildThemes();
+    var best = App.SD.memBest || {};
+    var diffRow = $id('mem-diff-sel').querySelector('.mem-diff-row');
+    paintDiffButtons(diffRow, MEM_DIFFS.map(function (d, i) {
+      var pairs = Math.floor(d.cols * d.rows / 2);
+      var em = ['😊', '🤔', '🔥'][i];
+      return em + ' ' + d.label + '<small class="fun-age">' + d.age + '·' + pairs + '쌍' +
+        (best[i] ? '·최고 ' + best[i].tries + '회' : '') + '</small>';
+    }), memDiff);
   }
 
   function memBegin(d, force) {
@@ -70,6 +122,7 @@
       return;
     }
     memDiff = d;
+    App.SD.memDiff = d; App.SD.memTheme = memTheme; App.writeSave();
     $id('mem-diff-sel').style.display = 'none';
     $id('mem-game').style.display = 'flex';
     memBeginCur();
@@ -95,8 +148,8 @@
   }
   function memRestore(d) {
     memTheme = d.theme || 0; memDiff = d.diff || 0;
-    var dd = MEM_DIFFS[memDiff];
-    memPairs = Math.floor(dd.cols * dd.rows / 2);
+    /* 예전 도전(5×4=10쌍) 저장본도 카드 수 기준으로 이어서 할 수 있게 */
+    memPairs = Math.floor(d.cards.length / 2);
     memCards = d.cards.slice();
     memMatchedIdx = (d.matchedIdx || []).slice();
     memMatched = d.matched || 0; memTries = d.tries || 0; memEl = d.el || 0;
@@ -113,9 +166,9 @@
     memTid = setInterval(function () { memEl++; setText('mem-tm', String(memEl)); }, 1000);
 
     var vw = Math.min(window.innerWidth, 440);
-    var gap = 7;
+    var gap = d.cols >= 6 ? 5 : 7;
     var cardSz = Math.floor((vw - 34 - (d.cols - 1) * gap) / d.cols);
-    cardSz = Math.max(46, Math.min(cardSz, 84));
+    cardSz = Math.max(40, Math.min(cardSz, 84));
 
     var grid = $id('mem-grid');
     grid.style.gridTemplateColumns = 'repeat(' + d.cols + ',' + cardSz + 'px)';
@@ -139,7 +192,7 @@
       setText('mem-guide', '👀 잘 외워요! 곧 뒤집혀요!');
       var cards = grid.querySelectorAll('.mem-card');
       cards.forEach(function (c) { c.classList.add('flipped'); });
-      var peekMs = [2200, 1600, 1100][memDiff] || 1600;
+      var peekMs = MEM_DIFFS[memDiff].peek;
       setTimeout(function () {
         cards.forEach(function (c) { if (!c.classList.contains('matched')) c.classList.remove('flipped'); });
         memLocked = false;
@@ -204,7 +257,7 @@
           if (wb) wb.classList.remove('flipped');
           memOpen = [];
           memLocked = false;
-        }, 850);
+        }, MEM_DIFFS[memDiff].flip);
       }
     }
   }
@@ -214,11 +267,17 @@
     memPlaying = false;
     App.Resume.clear('memory');
     App.SD.memDone = (App.SD.memDone || 0) + 1;
+    if (!App.SD.memBest) App.SD.memBest = {};
+    var prevBest = App.SD.memBest[memDiff];
+    var isBest = !prevBest || memTries < prevBest.tries ||
+      (memTries === prevBest.tries && memEl < prevBest.el);
+    if (isBest) App.SD.memBest[memDiff] = { tries: memTries, el: memEl };
     App.writeSave();
     App.checkAch();
     if (window.Mission) window.Mission.add('memory');
     setTimeout(function () {
-      App.earnReward('🃏', '기억력 게임 완료! ' + memTries + '번 만에 ' + memEl + '초! 두뇌왕 🧠');
+      App.earnReward('🃏', '기억력 ' + MEM_DIFFS[memDiff].label + ' 완료! ' + memTries + '번 만에 ' +
+        memEl + '초!' + (isBest ? ' 🏆 최고 기록!' : '') + ' 두뇌왕 🧠');
     }, 420);
   }
 
@@ -229,6 +288,13 @@
 
   var balSc = 0, balMiss = 0, balCombo = 0, balBoost = 0, balTid = null, balSpawn = null,
     balCountdown = null, balTimeLeft = 30, balDiff = 'normal', balBubbles = [], balRaf = null;
+  /* 도전: 작고 빠르게, 폭탄 많게, 놓칠 수 있는 개수는 적게. reward=스티커·미션 기준 */
+  var BAL_PARAMS = {
+    easy:   { time: 45, spawnMs: 1500, speed: 0.95, sizeMin: 58, sizeMax: 86, missMax: 12, bomb: 0.06, reward: 50 },
+    normal: { time: 30, spawnMs: 1000, speed: 1.6,  sizeMin: 50, sizeMax: 78, missMax: 10, bomb: 0.10, reward: 70 },
+    hard:   { time: 25, spawnMs: 650,  speed: 2.6,  sizeMin: 44, sizeMax: 62, missMax: 8,  bomb: 0.16, reward: 90 }
+  };
+  function balParam() { return BAL_PARAMS[balDiff] || BAL_PARAMS.normal; }
 
   function balClearAll() {
     clearInterval(balTid); balTid = null;
@@ -238,20 +304,35 @@
   }
 
   function balloonInit() {
+    injectFunStyle();
     balClearAll();
     balBubbles = [];
     var f = $id('bal-field');
     if (f) f.innerHTML = '';
     $id('bal-start-screen').style.display = 'flex';
     $id('bal-game').style.display = 'none';
+    var best = App.SD.balBest || {};
+    var order = ['easy', 'normal', 'hard'];
+    paintDiffButtons('bal-start-screen', order.map(function (d, i) {
+      var em = ['😊 쉬움', '🤔 보통', '🔥 도전'][i];
+      var age = ['5~6살', '7살', '8~10살'][i];
+      return em + '<small class="fun-age">' + age + '·' + BAL_PARAMS[d].time + '초' +
+        (best[d] ? '·최고 ' + best[d] + '점' : '') + '</small>';
+    }), order.indexOf(balDiff));
   }
 
   function balloonBegin(diff) {
-    balDiff = diff;
+    balDiff = BAL_PARAMS[diff] ? diff : 'normal';
+    App.SD.balDiff = balDiff; App.writeSave();
+    var P = balParam();
     balSc = 0; balMiss = 0; balCombo = 0; balBoost = 0;
-    balTimeLeft = diff === 'easy' ? 45 : diff === 'normal' ? 30 : 20;
-    setText('bal-sc', '0'); setText('bal-miss', '0'); setText('bal-combo', '0');
+    balTimeLeft = P.time;
+    setText('bal-sc', '0'); setText('bal-combo', '0');
     setText('bal-tm', String(balTimeLeft));
+    var missEl = $id('bal-miss');
+    if (missEl && missEl.parentNode) {
+      missEl.parentNode.innerHTML = '💥 <span id="bal-miss">0</span>/' + P.missMax;
+    }
     $id('bal-start-screen').style.display = 'none';
     $id('bal-game').style.display = 'flex';
     var field = $id('bal-field');
@@ -259,8 +340,8 @@
     balBubbles = [];
     balClearAll();
 
-    var spawnMs = diff === 'easy' ? 1600 : diff === 'normal' ? 1050 : 700;
-    var speed = diff === 'easy' ? 1.0 : diff === 'normal' ? 1.7 : 2.7;
+    var spawnMs = P.spawnMs;
+    var speed = P.speed;
 
     balCountdown = setInterval(function () {
       balTimeLeft--;
@@ -274,9 +355,12 @@
 
   function balloonEnd() {
     balClearAll();
-    if (balSc >= 60) {
+    if (!App.SD.balBest) App.SD.balBest = {};
+    var isBest = balSc > (App.SD.balBest[balDiff] || 0);
+    if (isBest) { App.SD.balBest[balDiff] = balSc; App.writeSave(); }
+    if (balSc >= balParam().reward) {
       if (window.Mission) window.Mission.add('balloon');
-      App.earnReward('🎈', '풍선 ' + balSc + '점! 정말 대단해요! 💥');
+      App.earnReward('🎈', '풍선 ' + balSc + '점!' + (isBest ? ' 🏆 최고 기록!' : '') + ' 정말 대단해요! 💥');
     }
     else if (balSc >= 20) App.showTip('🎈', balSc + '점! 잘했어요! 한 번 더?');
     else App.showTip('🎈', balSc + '점! 다시 해봐요! 💪');
@@ -286,10 +370,11 @@
   function balloonStop() { balClearAll(); }
 
   function pickType() {
+    var bomb = balParam().bomb;
     var r = Math.random();
-    if (r < 0.12) return 'gold';
-    if (r < 0.24) return 'rainbow';
-    if (r < 0.34) return 'bomb';
+    if (r < bomb) return 'bomb';
+    if (r < bomb + 0.10) return 'gold';
+    if (r < bomb + 0.20) return 'rainbow';
     return 'normal';
   }
 
@@ -298,7 +383,10 @@
     if (!field) return;
     var W = field.clientWidth || 320;
     var type = pickType();
-    var size = type === 'bomb' ? 52 + Math.random() * 12 : 50 + Math.random() * 28;
+    var P = balParam();
+    var size = type === 'bomb'
+      ? P.sizeMin + 4 + Math.random() * 10
+      : P.sizeMin + Math.random() * (P.sizeMax - P.sizeMin);
     var x = Math.random() * Math.max(10, W - size);
     var col = BAL_COLORS[Math.floor(Math.random() * BAL_COLORS.length)];
     var em = type === 'bomb' ? '💣' : type === 'gold' ? '⭐' : type === 'rainbow' ? '🌈' : BAL_EMOJIS[Math.floor(Math.random() * BAL_EMOJIS.length)];
@@ -310,7 +398,7 @@
           : 'radial-gradient(circle at 32% 28%,rgba(255,255,255,.95),rgba(255,255,255,.25) 34%,' + col + ' 62%)';
     el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + x + 'px;bottom:-' + size + 'px;background:' + bg + ';font-size:' + (size * 0.44) + 'px;';
     el.textContent = em;
-    var obj = { el: el, x: x, y: -size, vx: (Math.random() - 0.5) * 1.4, vy: speed + Math.random() * 1.6, size: size, type: type, popped: false };
+    var obj = { el: el, x: x, y: -size, vx: (Math.random() - 0.5) * 1.2, vy: speed + Math.random() * speed * 0.7, size: size, type: type, popped: false, phase: Math.random() * 6.28 };
     el.addEventListener('touchstart', function (e) { e.preventDefault(); popBalloon(obj); }, { passive: false });
     el.addEventListener('mousedown', function () { popBalloon(obj); });
     balBubbles.push(obj);
@@ -327,9 +415,11 @@
       var b = balBubbles[i];
       if (b.popped) continue;
       b.y += b.vy;
-      b.x += b.vx;
-      if (b.x < 0 || b.x > W - b.size) b.vx *= -1;
-      b.el.style.bottom = (H - b.y - b.size) + 'px';
+      b.x += b.vx + Math.sin(b.y / 46 + b.phase) * 0.55; /* 살랑살랑 흔들리며 올라간다 */
+      if (b.x < 0) { b.x = 0; b.vx = Math.abs(b.vx); }
+      if (b.x > W - b.size) { b.x = W - b.size; b.vx = -Math.abs(b.vx); }
+      /* y는 바닥에서 올라온 거리(bottom 값). 예전에는 위에서 떨어져 내렸다. */
+      b.el.style.bottom = b.y + 'px';
       b.el.style.left = b.x + 'px';
       if (b.y > H + b.size) {
         b.el.remove();
@@ -339,7 +429,7 @@
           balCombo = 0;
           setText('bal-combo', '0');
           Util.beep('ng');
-          if (balMiss >= 10) { balloonEnd(); return; }
+          if (balMiss >= balParam().missMax) { balloonEnd(); return; }
         }
         continue;
       }
@@ -448,9 +538,9 @@
     { id: 'winter', em: '⛄', name: '겨울 마을', spots: [[0.415,0.57,0.085],[0.5,0.135,0.085],[0.185,0.86,0.085],[0.855,0.505,0.072],[0.565,0.885,0.072],[0.665,0.825,0.062],[0.545,0.545,0.062]] }
   ];
   var DIFF_LEVELS = [
-    { id: 'easy', label: '😊 쉬움', count: 3 },
-    { id: 'normal', label: '🤔 보통', count: 5 },
-    { id: 'hard', label: '🔥 어려움', count: 7 }
+    { id: 'easy', label: '😊 쉬움', age: '5~6살', count: 3, hintMax: 99 },
+    { id: 'normal', label: '🤔 보통', age: '7살', count: 5, hintMax: 5 },
+    { id: 'hard', label: '🔥 도전', age: '8~10살', count: 7, hintMax: 3 }
   ];
 
   var dfSceneIdx = 0, dfLevel = 'easy', dfFoundSet = [], dfHints = 0, dfWrong = 0,
@@ -517,7 +607,8 @@
       DIFF_LEVELS.forEach(function (l) {
         var b = document.createElement('button');
         b.className = 'diff-level-btn' + (l.id === dfLevel ? ' active' : '');
-        b.innerHTML = l.label + '<small>' + l.count + '개 찾기</small>';
+        b.innerHTML = l.label + '<small>' + l.age + '·' + l.count + '개·힌트 ' +
+          (l.hintMax > 90 ? '무제한' : l.hintMax + '번') + '</small>';
         b.onclick = function () { dfPick(dfSceneIdx, l.id); };
         lrow.appendChild(b);
       });
@@ -661,7 +752,10 @@
     var stars = (dfWrong <= 1 && dfHints <= 1) ? 3 : (dfWrong <= 4 && dfHints <= 3) ? 2 : 1;
     setText('df-guide', '🎉 모두 찾았어요! ' + Util.stars(stars) + ' ' + dfEl + '초!');
     if (!App.SD.diffCleared) App.SD.diffCleared = {};
-    App.SD.diffCleared[dfScene().id + '_' + dfLevel] = stars;
+    var ck = dfScene().id + '_' + dfLevel;
+    if (stars > (App.SD.diffCleared[ck] || 0)) App.SD.diffCleared[ck] = stars; /* 별은 최고 기록만 남긴다 */
+    if (!App.SD.diffBest) App.SD.diffBest = {};
+    if (!App.SD.diffBest[ck] || dfEl < App.SD.diffBest[ck]) App.SD.diffBest[ck] = dfEl;
     App.SD.diffDone = (App.SD.diffDone || 0) + 1;
     App.writeSave();
     App.checkAch();
@@ -678,6 +772,12 @@
 
   function diffHint() {
     if (dfDone || dfLoading) return;
+    var lv = DIFF_LEVELS.filter(function (l) { return l.id === dfLevel; })[0];
+    if (lv && dfHints >= lv.hintMax) {
+      Util.beep('ng');
+      setText('df-guide', '💡 힌트를 다 썼어요! 천천히 살펴봐요!');
+      return;
+    }
     var total = dfTotal(), rest = [];
     for (var i = 0; i < total; i++) if (dfFoundSet.indexOf(i) < 0) rest.push(i);
     if (!rest.length) return;
@@ -686,7 +786,8 @@
     setText('df-hints', String(dfHints));
     persistDiff();
     dfMark(h, 'diff-ring2');
-    setText('df-guide', '💡 반짝이는 곳을 잘 봐요!');
+    setText('df-guide', '💡 반짝이는 곳을 잘 봐요!' +
+      (lv && lv.hintMax < 90 ? ' (힌트 ' + (lv.hintMax - dfHints) + '번 남음)' : ''));
   }
 
   function diffNext() {
@@ -696,7 +797,10 @@
 
   /* ══════════════════ 🌀 미로 탈출 ══════════════════ */
 
-  var MZ_SIZES = [9, 13, 17];
+  /* 도전 19×19 + 별 6개 + 지름길 없음 + 발자국이 조금만 남는다 */
+  var MZ_SIZES = [9, 13, 19];
+  var MZ_STARS = [3, 4, 6];
+  var MZ_LOOPS = [6, 2, 0]; /* 쉬움·보통은 벽을 몇 개 뚫어 지름길을 만든다 */
   var mzLevel = 0, mzSize = 9, mzGrid = [], mzCv = null, mzCtx = null, mzCell = 0,
     mzPlayer = { x: 1.5, y: 1.5 }, mzGoal = { x: 1, y: 1 }, mzTid = null, mzEl = 0,
     mzDone = false, mzTarget = null, mzRaf = null, mzTrail = [], mzLastCell = '',
@@ -725,11 +829,19 @@
   }
 
   function mzStartScreen() {
+    injectFunStyle();
     $id('maze-start-screen').style.display = 'flex';
     $id('maze-game').style.display = 'none';
     mzClear();
     /* 난이도 변경으로 나간 경우에도 저장된 미로는 그대로 둔다 */
     mzPlaying = false;
+    paintDiffButtons('maze-start-screen', MZ_SIZES.map(function (sz, i) {
+      var em = ['😊 쉬움', '🤔 보통', '🔥 도전'][i];
+      var age = ['5~6살', '7살', '8~10살'][i];
+      var best = App.SD['mazeBest_' + sz];
+      return em + '<small class="fun-age">' + age + '·' + sz + '×' + sz +
+        (best ? '·최고 ' + best + '초' : '') + '</small>';
+    }), mzLevel);
   }
 
   function mazeBegin(level, force) {
@@ -743,6 +855,7 @@
     }
     mzLevel = level;
     mzSize = MZ_SIZES[level];
+    App.SD.mazeLevel = level; App.writeSave();
     $id('maze-start-screen').style.display = 'none';
     $id('maze-game').style.display = 'flex';
     newMaze();
@@ -787,14 +900,14 @@
     if (restore && Array.isArray(restore.stars)) {
       mzStars = restore.stars;
     } else {
-      /* 길 곳곳에 별 3개 숨기기 */
+      /* 길 곳곳에 별 숨기기 (쉬움 3 · 보통 4 · 도전 6) */
       mzStars = [];
       var openCells = [];
       for (var sy = 1; sy < mzSize - 1; sy++) for (var sx = 1; sx < mzSize - 1; sx++) {
         if (mzGrid[sy][sx] === 1 && Math.abs(sx - 1) + Math.abs(sy - 1) > 4 &&
             Math.abs(sx - (mzSize - 2)) + Math.abs(sy - (mzSize - 2)) > 2) openCells.push({ x: sx, y: sy });
       }
-      Util.shuffle(openCells).slice(0, 3).forEach(function (c) {
+      Util.shuffle(openCells).slice(0, MZ_STARS[mzLevel] || 3).forEach(function (c) {
         mzStars.push({ x: c.x + 0.5, y: c.y + 0.5, got: false });
       });
     }
@@ -830,6 +943,18 @@
     carve(1, 1);
     mzGrid[mzSize - 2][mzSize - 2] = 1;
     mzGrid[mzSize - 3][mzSize - 2] = 1;
+    /* 지름길 뚫기: 양쪽이 길인 벽을 골라 연다 (도전은 0개 = 막다른 길만) */
+    var loops = MZ_LOOPS[mzLevel] || 0;
+    if (loops > 0) {
+      var walls = [];
+      for (var wy = 1; wy < mzSize - 1; wy++) for (var wx = 1; wx < mzSize - 1; wx++) {
+        if (mzGrid[wy][wx] !== 0) continue;
+        var horiz = mzGrid[wy][wx - 1] === 1 && mzGrid[wy][wx + 1] === 1;
+        var vert = mzGrid[wy - 1][wx] === 1 && mzGrid[wy + 1][wx] === 1;
+        if (horiz !== vert) walls.push([wx, wy]);
+      }
+      Util.shuffle(walls).slice(0, loops).forEach(function (w) { mzGrid[w[1]][w[0]] = 1; });
+    }
   }
 
   function openCell(cx, cy) {
@@ -877,9 +1002,10 @@
         ctx.fill();
       }
     }
-    /* 발자국 */
+    /* 발자국 — 도전은 최근 40칸만 보여 줘서 길을 기억해야 한다 */
     ctx.fillStyle = 'rgba(230,126,34,.5)';
-    mzTrail.forEach(function (c) {
+    var trailShow = mzLevel === 2 ? mzTrail.slice(-40) : mzTrail;
+    trailShow.forEach(function (c) {
       ctx.beginPath();
       ctx.arc(c.x * s + s / 2, c.y * s + s / 2, Math.max(2, s * 0.11), 0, 7);
       ctx.fill();
@@ -903,6 +1029,10 @@
     ctx.fillText('🏠', mzGoal.x * s, mzGoal.y * s);
     /* 고양이 — 통통 튀며 이동 방향 보기 */
     var bob = mzTarget ? Math.abs(Math.sin(mzT * 11)) * -s * 0.10 : Math.sin(mzT * 2.4) * s * 0.03;
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath();
+    ctx.ellipse(mzPlayer.x * s, mzPlayer.y * s + s * 0.34, s * 0.30, s * 0.12, 0, 0, 7);
+    ctx.fill();
     ctx.save();
     ctx.translate(mzPlayer.x * s, mzPlayer.y * s + bob);
     if (mzDir < 0) ctx.scale(-1, 1);
@@ -937,20 +1067,24 @@
         if (canStand(mzPlayer.x + ux, mzPlayer.y)) mzPlayer.x += ux;
         if (canStand(mzPlayer.x, mzPlayer.y + uy)) mzPlayer.y += uy;
         markTrail();
-        mzStars.forEach(function (st) {
-          if (!st.got && Math.hypot(mzPlayer.x - st.x, mzPlayer.y - st.y) < 0.55) {
-            st.got = true;
-            Util.beep('combo');
-            var got = mzStars.filter(function (x) { return x.got; }).length;
-            setText('maze-msg', '⭐ 별 ' + got + '/' + mzStars.length + '개 찾았어요!');
-            persistMaze();
-          }
-        });
+        collectStars();
         checkGoal();
       }
     }
     drawMaze();
     mzRaf = requestAnimationFrame(loopMaze);
+  }
+
+  function collectStars() {
+    mzStars.forEach(function (st) {
+      if (!st.got && Math.hypot(mzPlayer.x - st.x, mzPlayer.y - st.y) < 0.55) {
+        st.got = true;
+        Util.beep('combo');
+        var got = mzStars.filter(function (x) { return x.got; }).length;
+        setText('maze-msg', '⭐ 별 ' + got + '/' + mzStars.length + '개 찾았어요!');
+        persistMaze();
+      }
+    });
   }
 
   function checkGoal() {
@@ -965,7 +1099,8 @@
     mzTarget = null;
     mzClear();
     var key = 'mazeBest_' + mzSize;
-    if (!App.SD[key] || mzEl < App.SD[key]) App.SD[key] = mzEl;
+    var elSec = Math.max(1, mzEl);
+    if (!App.SD[key] || elSec < App.SD[key]) App.SD[key] = elSec;
     App.SD.mazeDone = (App.SD.mazeDone || 0) + 1;
     App.writeSave();
     App.checkAch();
@@ -1017,13 +1152,15 @@
     e.preventDefault();
     var nx = Math.floor(mzPlayer.x) + d[0] + 0.5;
     var ny = Math.floor(mzPlayer.y) + d[1] + 0.5;
-    if (canStand(nx, ny)) { mzPlayer.x = nx; mzPlayer.y = ny; markTrail(); drawMaze(); checkGoal(); }
+    if (canStand(nx, ny)) { mzPlayer.x = nx; mzPlayer.y = ny; markTrail(); collectStars(); drawMaze(); checkGoal(); }
   });
 
   /* ══════════════════ 열기 ══════════════════ */
 
   function openMemory() {
     App.show('memory');
+    if (App.SD.memDiff !== undefined && MEM_DIFFS[App.SD.memDiff]) memDiff = App.SD.memDiff;
+    if (App.SD.memTheme !== undefined && MEM_THEMES[App.SD.memTheme]) memTheme = App.SD.memTheme;
     memPlaying = false;
     memDiffSel();
     var d = savedMemory();
@@ -1039,6 +1176,7 @@
   }
   function openBalloon() {
     App.show('balloon');
+    if (App.SD.balDiff && BAL_PARAMS[App.SD.balDiff]) balDiff = App.SD.balDiff;
     balloonInit();
   }
   function openDiff() {
@@ -1072,6 +1210,7 @@
   }
   function openMaze() {
     App.show('maze');
+    if (App.SD.mazeLevel !== undefined && MZ_SIZES[App.SD.mazeLevel]) mzLevel = App.SD.mazeLevel;
     mzStartScreen();
     var d = savedMaze();
     if (d) {
@@ -1103,7 +1242,7 @@
   };
   window.Balloon = {
     begin: balloonBegin, stop: balloonStop,
-    _qa: function () { return { score: balSc, miss: balMiss, combo: balCombo, left: balTimeLeft, live: balBubbles.length }; }
+    _qa: function () { return { score: balSc, miss: balMiss, combo: balCombo, left: balTimeLeft, live: balBubbles.length, diff: balDiff, missMax: balParam().missMax }; }
   };
   window.DiffGame = {
     newScene: newScene, hint: diffHint, restart: diffRestart, next: diffNext, tap: dfTap,
@@ -1112,7 +1251,7 @@
   window.Maze = {
     begin: mazeBegin, newMaze: newMaze, diffSel: mzStartScreen, restart: mzRestart,
     leave: function () { mzClear(); mzTarget = null; },
-    _qa: function () { return { size: mzSize, player: { x: mzPlayer.x, y: mzPlayer.y }, goal: { x: mzGoal.x, y: mzGoal.y }, done: mzDone, cell: mzCell, trail: mzTrail.length }; },
+    _qa: function () { return { size: mzSize, level: mzLevel, player: { x: mzPlayer.x, y: mzPlayer.y }, goal: { x: mzGoal.x, y: mzGoal.y }, done: mzDone, cell: mzCell, trail: mzTrail.length, stars: mzStars.length, starsGot: mzStars.filter(function (x) { return x.got; }).length }; },
     // 자체 점검용: 손가락 위치(칸 좌표)를 지정해 미끄러짐 이동을 확인한다
     _grid: function () { return mzGrid; },
     _drag: function (x, y) { mzTarget = { x: x, y: y }; },

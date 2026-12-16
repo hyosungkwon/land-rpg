@@ -1,7 +1,9 @@
-/* kids-app/js/merge.js — 🍉 과일 합치기 · 🔢 숫자 합치기 2048 · 🌈 순서 기억하기 · 🔷 패턴 완성하기 (6단계)
+/* kids-app/js/merge.js — 🍉 과일 합치기 · 🔢 숫자 합치기 2048 · 🌈 순서 기억하기 · 🔷 패턴 완성하기
+   네 게임 모두 난이도 3단계(쉬움 5~6살/보통 7살/도전 8~10살), 선택 난이도와 난이도별 최고기록을 저장한다.
    요즘 흔한 합치기 게임 두 가지와 머리 간단히 쓰는 게임 두 가지를 한 모듈에 모았다.
    기존에 이미 있는 기억력 카드(짝 찾기)·틀린그림찾기·미로와 겹치지 않게 골랐다.
-   저장은 kidsapp4 에 fruitBest·numBest·simonBest·pattern* 필드만 더한다 → 예전 세이브와 호환.
+   저장은 kidsapp4 에 fruitBest·numBest·simonBest·pattern* + *Diff·*BestDiff 필드만 더한다 → 예전 세이브와 호환.
+   과일·동물 일러스트는 img-fruit.js(FRUIT_IMG)·img-simon.js(SIMON_IMG)가 있으면 쓰고 없으면 이모지로 폴백한다.
    물리·2048·패턴 핵심 로직은 순수 함수로 분리해 Node 테스트로 검증한다(module.exports). */
 (function () {
   'use strict';
@@ -22,20 +24,29 @@
     { em: '🍉', name: '수박',     r: 88, color: '#2e7d32' }
   ];
   var MERGE_POINTS = [0, 10, 20, 40, 70, 110, 160, 220, 300, 400]; // 합쳐져서 생긴 단계별 점수
-  var DROP_WEIGHTS = [3, 3, 2.5, 2, 1.2];                          // 떨어뜨릴 수 있는 건 사과까지
+  var DROP_WEIGHTS = [3, 3, 2.5, 2, 1.2];                          // 보통: 떨어뜨릴 수 있는 건 사과까지
+  /* 난이도 3단계: 과일 크기·넘침 선·떨어지는 과일 종류·속도가 실제로 달라진다 */
+  var FRUIT_DIFFS = [
+    { name: '🌱 쉬움', age: '5~6살', scale: 0.9, lineY: 74, gravity: 1250, weights: [3, 3, 2, 1], cool: 0.5, desc: '과일이 작고 선이 높아요' },
+    { name: '🌿 보통', age: '7살', scale: 1, lineY: 96, gravity: 1500, weights: DROP_WEIGHTS, cool: 0.55, desc: '사과까지 떨어져요' },
+    { name: '🌳 도전', age: '8~10살', scale: 1.09, lineY: 122, gravity: 1850, weights: [2, 2.5, 2.5, 2, 1.6, 1], cool: 0.45, desc: '배까지 떨어지고 선이 낮아요' }
+  ];
 
-  function fruitWorld() {
-    return { w: 360, h: 520, lineY: 96, fruits: [], score: 0, over: false, merges: 0, maxTier: 0 };
+  function fruitWorld(diff) {
+    var d = FRUIT_DIFFS[diff] || FRUIT_DIFFS[1];
+    return { w: 360, h: 520, lineY: d.lineY, scale: d.scale, gravity: d.gravity,
+      diff: FRUIT_DIFFS[diff] ? diff : 1, fruits: [], score: 0, over: false, merges: 0, maxTier: 0 };
   }
-  function randDropTier(rng) {
+  function randDropTier(rng, diff) {
+    var weights = (FRUIT_DIFFS[diff] || FRUIT_DIFFS[1]).weights;
     var r = (rng || Math.random)(), sum = 0, i;
-    for (i = 0; i < DROP_WEIGHTS.length; i++) sum += DROP_WEIGHTS[i];
+    for (i = 0; i < weights.length; i++) sum += weights[i];
     r *= sum;
-    for (i = 0; i < DROP_WEIGHTS.length; i++) { r -= DROP_WEIGHTS[i]; if (r <= 0) return i; }
+    for (i = 0; i < weights.length; i++) { r -= weights[i]; if (r <= 0) return i; }
     return 0;
   }
   function addFruit(w, tier, x, y) {
-    var f = { t: tier, r: FRUITS[tier].r, x: x, y: y, vx: 0, vy: 0, age: 0, pop: 0, overT: 0 };
+    var f = { t: tier, r: FRUITS[tier].r * (w.scale || 1), x: x, y: y, vx: 0, vy: 0, age: 0, pop: 0, overT: 0 };
     w.fruits.push(f);
     if (tier > w.maxTier) w.maxTier = tier;
     return f;
@@ -53,7 +64,7 @@
         f = w.fruits[i];
         f.age += h;
         if (f.pop > 0) f.pop = Math.max(0, f.pop - h * 3);
-        f.vy += 1500 * h;
+        f.vy += (w.gravity || 1500) * h;
         var sp = Math.hypot(f.vx, f.vy);
         if (sp > 950) { f.vx *= 950 / sp; f.vy *= 950 / sp; }
         f.x += f.vx * h;
@@ -143,6 +154,12 @@
   }
 
   /* ── 🔢 숫자 합치기 2048 ── */
+  /* 난이도: 쉬움은 5x5 넓은 판, 도전은 4가 자주 나오고 무르기가 적다 */
+  var NUM_DIFFS = [
+    { name: '🌱 쉬움', age: '5~6살', size: 5, p4: 0.05, undo: 20, goal: 512, desc: '5×5 넓은 판 · 목표 512' },
+    { name: '🌿 보통', age: '7살', size: 4, p4: 0.1, undo: 10, goal: 2048, desc: '4×4 판 · 목표 2048' },
+    { name: '🌳 도전', age: '8~10살', size: 4, p4: 0.25, undo: 3, goal: 4096, desc: '4가 자주 나와요 · 무르기 3번 · 목표 4096' }
+  ];
   function slideLine(line) {
     var vals = line.filter(function (v) { return v !== 0; });
     var out = [], gained = 0, mergedAt = [];
@@ -152,21 +169,22 @@
         out.push(v); gained += v; mergedAt.push(out.length - 1); i++;
       } else out.push(vals[i]);
     }
-    while (out.length < 4) out.push(0);
+    while (out.length < line.length) out.push(0);
     return { line: out, gained: gained, mergedAt: mergedAt };
   }
   // dir: 0 왼쪽, 1 오른쪽, 2 위, 3 아래
-  function move2048(board, dir) {
+  function move2048(board, dir, size) {
+    size = size || Math.round(Math.sqrt(board.length)) || 4;
     var next = board.slice(), gained = 0, moved = false, mergedCells = [];
-    for (var l = 0; l < 4; l++) {
+    for (var l = 0; l < size; l++) {
       var idx = [];
-      for (var k = 0; k < 4; k++) {
+      for (var k = 0; k < size; k++) {
         var r, c;
         if (dir === 0) { r = l; c = k; }
-        else if (dir === 1) { r = l; c = 3 - k; }
+        else if (dir === 1) { r = l; c = size - 1 - k; }
         else if (dir === 2) { r = k; c = l; }
-        else { r = 3 - k; c = l; }
-        idx.push(r * 4 + c);
+        else { r = size - 1 - k; c = l; }
+        idx.push(r * size + c);
       }
       var res = slideLine(idx.map(function (i) { return board[i]; }));
       gained += res.gained;
@@ -178,27 +196,34 @@
     }
     return { board: next, gained: gained, moved: moved, mergedCells: mergedCells };
   }
-  function spawn2048(board, rng) {
+  function spawn2048(board, rng, p4) {
     var empty = [];
     board.forEach(function (v, i) { if (!v) empty.push(i); });
     if (!empty.length) return -1;
     var r = rng || Math.random;
     var cell = empty[Math.floor(r() * empty.length)];
-    board[cell] = r() < 0.9 ? 2 : 4;
+    board[cell] = r() < (typeof p4 === 'number' ? p4 : 0.1) ? 4 : 2;
     return cell;
   }
-  function isOver2048(board) {
-    for (var i = 0; i < 16; i++) {
+  function isOver2048(board, size) {
+    size = size || Math.round(Math.sqrt(board.length)) || 4;
+    for (var i = 0; i < board.length; i++) {
       if (!board[i]) return false;
-      var r = Math.floor(i / 4), c = i % 4;
-      if (c < 3 && board[i] === board[i + 1]) return false;
-      if (r < 3 && board[i] === board[i + 4]) return false;
+      var r = Math.floor(i / size), c = i % size;
+      if (c < size - 1 && board[i] === board[i + 1]) return false;
+      if (r < size - 1 && board[i] === board[i + size]) return false;
     }
     return true;
   }
   function maxTile(board) { return Math.max.apply(null, board.concat([0])); }
 
   /* ── 🌈 순서 기억하기 ── */
+  /* 난이도: 도전은 동물 6마리·빠른 속도·기회 1번이라 8~10세도 긴장감 있게 */
+  var SIMON_DIFFS = [
+    { name: '🌱 쉬움', age: '5~6살', speed: 780, start: 2, pads: 4, lives: 3, desc: '천천히 · 기회 3번' },
+    { name: '🌿 보통', age: '7살', speed: 560, start: 3, pads: 4, lives: 2, desc: '동물 4마리 · 기회 2번' },
+    { name: '🌳 도전', age: '8~10살', speed: 400, start: 4, pads: 6, lives: 1, desc: '동물 6마리 · 빠르게 · 기회 1번' }
+  ];
   function simonCheck(seq, input) {
     for (var i = 0; i < input.length; i++) if (input[i] !== seq[i]) return 'wrong';
     return input.length >= seq.length ? 'done' : 'ok';
@@ -219,32 +244,60 @@
     }
     return a;
   }
-  // level 1: 두 개 번갈아 / level 2: 세 개 단위·짝 패턴 / level 3: 네 개 단위 + 숫자 규칙
+  var PAT_DIFFS = [
+    { name: '🌱 쉬움', age: '5~6살', desc: '두 그림 번갈아 · 보기 3개' },
+    { name: '🌿 보통', age: '7살', desc: '세 그림 규칙 · 보기 4개 · 숫자 규칙' },
+    { name: '🌳 도전', age: '8~10살', desc: '긴 규칙 · 두 배·거꾸로 숫자' }
+  ];
+  // level 1: 두 개 번갈아, 보기 3개 / level 2: 세 개 단위(AAB·ABB 포함)·숫자 규칙, 6개 제시 보기 4개
+  // level 3: 네~다섯 개 단위(ABAC·AABBC)·두 배/거꾸로 숫자 규칙, 6개 제시 보기 4개
   function makePattern(level, rng) {
     rng = rng || Math.random;
-    if (level >= 3 && rng() < 0.4) {
-      var start = 1 + Math.floor(rng() * 5);
-      var step = [2, 3, 5, 10][Math.floor(rng() * 4)];
-      var shownN = [0, 1, 2, 3, 4].map(function (i) { return String(start + step * i); });
-      var ansN = String(start + step * 5);
-      var chN = shufArr([ansN, String(start + step * 5 + step), String(start + step * 5 - 1)], rng);
-      return { shown: shownN, answer: ansN, choices: chN, kind: 'num' };
+    var shownLen = level === 1 ? 5 : 6;
+    var nChoices = level === 1 ? 3 : 4;
+    if (level >= 2 && rng() < (level === 2 ? 0.3 : 0.45)) {
+      var vals = [], kind = rng(), i, step, start;
+      if (level >= 3 && kind < 0.3) {           // 두 배씩 커지기
+        start = [1, 2, 3][Math.floor(rng() * 3)];
+        for (i = 0; i <= shownLen; i++) vals.push(start * Math.pow(2, i));
+        step = vals[shownLen] - vals[shownLen - 1];
+      } else if (level >= 3 && kind < 0.55) {   // 거꾸로 작아지기
+        step = [2, 3, 5][Math.floor(rng() * 3)];
+        start = step * shownLen + 1 + Math.floor(rng() * 9);
+        for (i = 0; i <= shownLen; i++) vals.push(start - step * i);
+      } else {                                   // 일정하게 커지기
+        step = level === 2 ? [2, 5][Math.floor(rng() * 2)] : [3, 4, 5, 10][Math.floor(rng() * 4)];
+        start = 1 + Math.floor(rng() * (level === 2 ? 9 : 20));
+        for (i = 0; i <= shownLen; i++) vals.push(start + step * i);
+      }
+      var ans = vals[shownLen];
+      var cand = [ans + step, ans - step, ans + 1, ans + 2, ans - 1, ans * 2, ans + 3, ans + 10, ans + step * 2]
+        .filter(function (v, ix, a) { return v > 0 && v !== ans && a.indexOf(v) === ix && vals.indexOf(v) < 0; });
+      for (var extra = ans + 4; cand.length < nChoices - 1; extra++)
+        if (vals.indexOf(extra) < 0 && cand.indexOf(extra) < 0) cand.push(extra);
+      var chN = shufArr([ans].concat(shufArr(cand, rng).slice(0, nChoices - 1)), rng).map(String);
+      return { shown: vals.slice(0, shownLen).map(String), answer: String(ans), choices: chN, kind: 'num' };
     }
     var set = shufArr(PAT_SETS[Math.floor(rng() * PAT_SETS.length)], rng);
-    var unitLen = level === 1 ? 2 : (level === 2 ? (rng() < 0.5 ? 2 : 3) : (rng() < 0.5 ? 3 : 4));
-    var unit;
-    if (level === 2 && unitLen === 2 && rng() < 0.5) unit = [set[0], set[0], set[1]]; // AAB 패턴
-    else unit = set.slice(0, unitLen);
+    var unit, r = rng();
+    if (level === 1) unit = [set[0], set[1]];
+    else if (level === 2) unit = r < 0.4 ? [set[0], set[1], set[2]]
+      : r < 0.7 ? [set[0], set[0], set[1]] : [set[0], set[1], set[1]];
+    else unit = r < 0.4 ? [set[0], set[1], set[2], set[3]]
+      : r < 0.7 ? [set[0], set[1], set[0], set[2]]           // ABAC
+      : [set[0], set[0], set[1], set[1], set[2]];            // AABBC
     var shown = [];
-    for (var i = 0; i < 5; i++) shown.push(unit[i % unit.length]);
-    var answer = unit[5 % unit.length];
-    var others = set.filter(function (e) { return e !== answer; }).slice(0, 2);
+    for (var j = 0; j < shownLen; j++) shown.push(unit[j % unit.length]);
+    var answer = unit[shownLen % unit.length];
+    var others = shufArr(set.filter(function (e) { return e !== answer; }), rng).slice(0, nChoices - 1);
     return { shown: shown, answer: answer, choices: shufArr([answer].concat(others), rng), kind: 'em' };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      FRUITS: FRUITS, fruitWorld: fruitWorld, addFruit: addFruit, fruitStep: fruitStep,
+      FRUITS: FRUITS, FRUIT_DIFFS: FRUIT_DIFFS, NUM_DIFFS: NUM_DIFFS,
+      SIMON_DIFFS: SIMON_DIFFS, PAT_DIFFS: PAT_DIFFS,
+      fruitWorld: fruitWorld, addFruit: addFruit, fruitStep: fruitStep,
       randDropTier: randDropTier, slideLine: slideLine, move2048: move2048,
       spawn2048: spawn2048, isOver2048: isOver2048, maxTile: maxTile,
       simonCheck: simonCheck, makePattern: makePattern
@@ -269,26 +322,79 @@
   };
   function say(id) { if (App.speak) App.speak(GUIDES[id]); }
 
+  /* 난이도 선택 저장 (kidsapp4 새 필드만 추가 — 예전 세이브 호환) */
+  function diffOf(key, dflt, max) {
+    var v = SD[key];
+    return (typeof v === 'number' && v >= 0 && v <= max) ? v : dflt;
+  }
+  function bestOf(key, diff) {
+    var m = SD[key];
+    return (m && typeof m === 'object' && m[diff]) || 0;
+  }
+  function putBest(key, diff, val) {
+    if (!SD[key] || typeof SD[key] !== 'object') SD[key] = {};
+    if (val > (SD[key][diff] || 0)) SD[key][diff] = val;
+  }
+  function diffChips(diffs, cur, fn) {
+    return '<div class="mg-chips">' + diffs.map(function (d, i) {
+      return '<button class="mg-diff' + (i === cur ? ' on' : '') + '" title="' + d.desc + '" ' +
+        'onclick="MergeGames.' + fn + '(' + i + ')">' + d.name + ' <small>' + d.age + '</small></button>';
+    }).join('') + '</div>' +
+    '<div class="mg-diff-desc">' + diffs[cur].desc + '</div>';
+  }
+  /* 공통 CSS를 건드리지 않고 이 모듈 전용 스타일만 주입 */
+  (function injectCss() {
+    if (document.getElementById('mg-a-css')) return;
+    var st = document.createElement('style');
+    st.id = 'mg-a-css';
+    st.textContent =
+      '.mg-diff small{opacity:.75;font-size:.72em;}' +
+      '.mg-diff-desc{color:rgba(255,255,255,.75);font-size:.8rem;text-align:center;margin-top:-4px;}' +
+      '.mg-evo-fruit{display:inline-block;width:26px;height:26px;background-size:500% 200%;vertical-align:middle;}' +
+      '#num-board.num5 .num-cell{font-size:1.2rem;border-radius:10px;}' +
+      '#num-board.num5 .num-cell.num-sm{font-size:1rem;}' +
+      '#num-board.num5 .num-cell.num-xs{font-size:.82rem;}' +
+      '.sm-pads.six{grid-template-columns:repeat(3,1fr);width:min(88vw,330px);gap:10px;}' +
+      '.sm-pad{display:flex;align-items:center;justify-content:center;padding:6px;}' +
+      '.sm-face{width:88%;height:88%;border-radius:50%;background-size:300% 200%;' +
+      'box-shadow:inset 0 0 0 3px rgba(255,255,255,.65);pointer-events:none;}' +
+      '.pt-seq.many .pt-item{width:44px;height:44px;font-size:1.5rem;border-radius:12px;}' +
+      '.pt-choices.four{gap:9px;}' +
+      '.pt-choices.four .pt-choice{width:72px;height:72px;font-size:2.1rem;}' +
+      '#pt-levels .mg-diff-desc{width:100%;}';
+    document.head.appendChild(st);
+  })();
+
   /* ── 🍉 과일 합치기 화면 ── */
-  var F = { w: null, cur: 0, next: 0, aimX: 180, cool: 0, raf: 0, last: 0, rewarded: false, praise: '', praiseT: 0, drops: 0, pending: false, saveT: 0 };
+  var F = { w: null, cur: 0, next: 0, aimX: 180, cool: 0, raf: 0, last: 0, rewarded: false, praise: '', praiseT: 0, drops: 0, pending: false, saveT: 0, diff: diffOf('fruitDiff', 1, 2) };
+  var fruitImg = null, fruitImgReady = false;
+  (function loadFruitImg() {
+    if (!window.FRUIT_IMG || typeof Image === 'undefined') return;
+    fruitImg = new Image();
+    fruitImg.onload = function () { fruitImgReady = true; drawFruit(); };
+    fruitImg.src = window.FRUIT_IMG;
+  })();
   function openFruit() {
-    App.show('fruit'); renderFruit();
+    App.show('fruit');
     var d = App.Resume.get('fruit');
     if (d && d.drops > 0 && Array.isArray(d.fruits)) {
+      F.diff = (typeof d.diff === 'number' && FRUIT_DIFFS[d.diff]) ? d.diff : 1; /* 옛 저장은 보통 */
+      renderFruit();
       F.pending = true;
       loadFruit(d); /* 선택 전 미리보기로 판을 보여 주되 물리는 멈춰 둔다 */
       drawFruit();
       App.Resume.ask({
         emoji: '🍉', title: '이어서 할까요?',
-        summary: '과일 합치기 · 점수 ' + d.score + '점 · 과일 ' + d.fruits.length + '개가 쌓여 있어요',
+        summary: '과일 합치기 · ' + FRUIT_DIFFS[F.diff].name + ' · 점수 ' + d.score + '점 · 과일 ' + d.fruits.length + '개가 쌓여 있어요',
         onResume: function () { F.pending = false; F.last = 0; stopFruitLoop(); F.raf = requestAnimationFrame(fruitLoop); },
         onNew: function () { F.pending = false; App.Resume.clear('fruit'); newFruitGame(); }
       });
-    } else newFruitGame();
+    } else { renderFruit(); newFruitGame(); }
   }
   function persistFruit() {
     if (F.pending || !F.w || F.w.over || F.drops === 0) return;
     App.Resume.save('fruit', {
+      diff: F.diff,
       score: F.w.score, merges: F.w.merges, maxTier: F.w.maxTier,
       cur: F.cur, next: F.next, aimX: Math.round(F.aimX), drops: F.drops, rewarded: F.rewarded,
       fruits: F.w.fruits.map(function (f) {
@@ -298,7 +404,7 @@
     });
   }
   function loadFruit(d) {
-    F.w = fruitWorld();
+    F.w = fruitWorld(F.diff);
     F.w.score = d.score || 0; F.w.merges = d.merges || 0; F.w.maxTier = d.maxTier || 0;
     (d.fruits || []).forEach(function (fd) {
       if (fd.t < 0 || fd.t >= FRUITS.length) return;
@@ -313,9 +419,10 @@
   function renderFruit() {
     $('fruit-body').innerHTML =
       guideHtml('fruit', '👆 움직이고 떼면 떨어져요! 같은 과일끼리 합쳐요') +
+      diffChips(FRUIT_DIFFS, F.diff, 'fruitDiff') +
       '<div class="mg-hud">' +
         '<span class="mg-chip">⭐ 점수 <b id="fr-score">0</b></span>' +
-        '<span class="mg-chip">🏆 최고 <b id="fr-best">' + (SD.fruitBest || 0) + '</b></span>' +
+         '<span class="mg-chip">🏆 최고 <b id="fr-best">' + bestOf('fruitBestDiff', F.diff) + '</b></span>' +
         '<span class="mg-chip">다음 <b id="fr-next"></b></span>' +
         '<button class="mg-btn" onclick="MergeGames.fruitRestart()">↻ 새로 하기</button>' +
       '</div>' +
@@ -323,11 +430,16 @@
       '<div class="mg-stage"><canvas id="fr-cv"></canvas>' +
         '<div class="mg-over" id="fr-over" style="display:none"></div></div>' +
       '<div class="mg-evo" aria-label="과일 진화표">' +
-        FRUITS.map(function (f) { return '<span title="' + f.name + '">' + f.em + '</span>'; }).join('<i>›</i>') +
+        FRUITS.map(function (f, i) {
+          return window.FRUIT_IMG
+            ? '<span class="mg-evo-fruit" title="' + f.name + '" style="background-image:url(' + window.FRUIT_IMG + ');' +
+              'background-position:' + (i % 5) * 25 + '% ' + Math.floor(i / 5) * 100 + '%"></span>'
+            : '<span title="' + f.name + '">' + f.em + '</span>';
+        }).join('<i>›</i>') +
       '</div>';
     var cv = $('fr-cv');
     var availW = Math.min(window.innerWidth - 24, 400);
-    var availH = Math.max(320, window.innerHeight - 300);
+    var availH = Math.max(280, window.innerHeight - 395); /* 난이도 칩이 늘어난 만큼 캔버스 축소 */
     var scale = Math.min(availW / 360, availH / 520);
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = 360 * scale * dpr; cv.height = 520 * scale * dpr;
@@ -336,7 +448,7 @@
     function aim(e) {
       var rect = cv.getBoundingClientRect();
       var x = (e.clientX - rect.left) / rect.width * 360;
-      var r = FRUITS[F.cur].r;
+      var r = FRUITS[F.cur].r * FRUIT_DIFFS[F.diff].scale;
       F.aimX = Math.max(r, Math.min(360 - r, x));
     }
     cv.addEventListener('pointerdown', function (e) { e.preventDefault(); aim(e); });
@@ -345,7 +457,7 @@
   }
   function newFruitGame() {
     App.Resume.clear('fruit');
-    F.w = fruitWorld(); F.cur = randDropTier(); F.next = randDropTier();
+    F.w = fruitWorld(F.diff); F.cur = randDropTier(null, F.diff); F.next = randDropTier(null, F.diff);
     F.aimX = 180; F.cool = 0; F.rewarded = false; F.praise = ''; F.drops = 0; F.saveT = 0;
     var ov = $('fr-over'); if (ov) ov.style.display = 'none';
     updateFruitHud();
@@ -360,15 +472,15 @@
     addFruit(F.w, F.cur, F.aimX, 48);
     F.drops++;
     U.tone(320, 0, 0.06, 'sine', 0.05);
-    F.cur = F.next; F.next = randDropTier(); F.cool = 0.55;
-    var r = FRUITS[F.cur].r;
+    F.cur = F.next; F.next = randDropTier(null, F.diff); F.cool = FRUIT_DIFFS[F.diff].cool;
+    var r = FRUITS[F.cur].r * FRUIT_DIFFS[F.diff].scale;
     F.aimX = Math.max(r, Math.min(360 - r, F.aimX));
     updateFruitHud();
     persistFruit();
   }
   function updateFruitHud() {
     var s = $('fr-score'); if (s) s.textContent = F.w ? F.w.score : 0;
-    var b = $('fr-best'); if (b) b.textContent = SD.fruitBest || 0;
+    var b = $('fr-best'); if (b) b.textContent = bestOf('fruitBestDiff', F.diff);
     var nx = $('fr-next'); if (nx) nx.textContent = FRUITS[F.next].em;
   }
   function fruitLoop(ts) {
@@ -444,7 +556,17 @@
     }
   }
   function drawOneFruit(ctx, tier, x, y, sc) {
-    var f = FRUITS[tier], r = f.r * sc;
+    var f = FRUITS[tier], r = f.r * FRUIT_DIFFS[F.diff].scale * sc;
+    if (fruitImgReady && fruitImg) {
+      var d = r * 2.18;
+      ctx.save();
+      ctx.fillStyle = 'rgba(120,70,20,.18)';
+      ctx.beginPath(); ctx.ellipse(x, y + r * 0.92, r * 0.78, r * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(fruitImg, (tier % 5) * 256, Math.floor(tier / 5) * 256, 256, 256,
+        x - d / 2, y - d / 2, d, d);
+      ctx.restore();
+      return;
+    }
     ctx.beginPath();
     ctx.fillStyle = f.color;
     ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -461,8 +583,10 @@
   function fruitGameOver() {
     App.Resume.clear('fruit');
     mission('fruit');
-    var isBest = F.w.score > (SD.fruitBest || 0);
-    if (isBest) { SD.fruitBest = F.w.score; save(); }
+    var isBest = F.w.score > bestOf('fruitBestDiff', F.diff);
+    putBest('fruitBestDiff', F.diff, F.w.score);
+    if (F.w.score > (SD.fruitBest || 0)) SD.fruitBest = F.w.score;
+    save();
     updateFruitHud();
     U.beep('ng');
     var big = FRUITS[F.w.maxTier];
@@ -471,7 +595,7 @@
       '<div class="mg-over-card"><div class="mg-over-em">' + big.em + '</div>' +
       '<div class="mg-over-title">가득 찼어요!</div>' +
       '<div class="mg-over-msg">점수 <b>' + F.w.score + '</b>점' +
-        (isBest ? ' · 🏆 최고 기록!' : ' · 최고 ' + (SD.fruitBest || 0) + '점') + '<br>' +
+        (isBest ? ' · 🏆 ' + FRUIT_DIFFS[F.diff].name + ' 최고 기록!' : ' · 최고 ' + bestOf('fruitBestDiff', F.diff) + '점') + '<br>' +
         '가장 큰 과일: ' + big.em + ' ' + big.name + '</div>' +
       '<div class="mg-over-btns"><button class="mg-big-btn" onclick="MergeGames.fruitRestart()">↻ 한 번 더</button>' +
       '<button class="mg-big-btn ghost" onclick="App.home()">🏠 홈으로</button></div></div>';
@@ -483,42 +607,48 @@
   }
 
   /* ── 🔢 숫자 합치기 2048 화면 ── */
-  var N = { board: [], score: 0, undo: [], won2048: false, won4096: false, over: false, missionDone: false, moves: 0, pending: false };
+  var N = { board: [], score: 0, undo: [], wonGoal: false, over: false, missionDone: false, moves: 0, pending: false, diff: diffOf('numDiff', 1, 2) };
+  function numCfg() { return NUM_DIFFS[N.diff]; }
   function openNum() {
-    App.show('num2048'); renderNum();
+    App.show('num2048');
     var d = App.Resume.get('num2048');
-    if (d && d.moves > 0 && Array.isArray(d.board) && d.board.length === 16) {
+    var dDiff = d && typeof d.diff === 'number' && NUM_DIFFS[d.diff] ? d.diff : 1; /* 옛 저장은 보통 4x4 */
+    if (d && d.moves > 0 && Array.isArray(d.board) && d.board.length === NUM_DIFFS[dDiff].size * NUM_DIFFS[dDiff].size) {
+      N.diff = dDiff;
+      renderNum();
       N.pending = true;
       loadNum(d);
       App.Resume.ask({
         emoji: '🔢', title: '이어서 할까요?',
-        summary: '숫자 합치기 · 점수 ' + d.score + '점 · 가장 큰 숫자 ' + maxTile(d.board),
+        summary: '숫자 합치기 · ' + NUM_DIFFS[N.diff].name + ' · 점수 ' + d.score + '점 · 가장 큰 숫자 ' + maxTile(d.board),
         onResume: function () { N.pending = false; },
         onNew: function () { N.pending = false; App.Resume.clear('num2048'); newNumGame(); }
       });
-    } else newNumGame();
+    } else { renderNum(); newNumGame(); }
   }
   function persistNum() {
     if (N.pending || N.over || N.moves === 0) return;
     App.Resume.save('num2048', {
+      diff: N.diff,
       board: N.board, score: N.score, undo: N.undo, moves: N.moves,
-      won2048: N.won2048, won4096: N.won4096, missionDone: N.missionDone
+      wonGoal: N.wonGoal, missionDone: N.missionDone
     });
   }
   function loadNum(d) {
     N.board = d.board.slice(); N.score = d.score || 0;
     N.undo = Array.isArray(d.undo) ? d.undo : [];
     N.moves = d.moves || 0; N.over = false;
-    N.won2048 = !!d.won2048; N.won4096 = !!d.won4096; N.missionDone = !!d.missionDone;
+    N.wonGoal = !!d.wonGoal || !!d.won2048; N.missionDone = !!d.missionDone;
     var ov = $('num-over'); if (ov) ov.style.display = 'none';
     drawNum(-1, []);
   }
   function renderNum() {
     $('num-body').innerHTML =
-      guideHtml('num', '👆 쓱 밀거나 화살표를 눌러요. 같은 숫자를 합쳐요!') +
+      guideHtml('num', '👆 쓱 밀거나 화살표를 눌러요. 같은 숫자를 합쳐요! 목표 ' + numCfg().goal + '!') +
+      diffChips(NUM_DIFFS, N.diff, 'numDiff') +
       '<div class="mg-hud">' +
         '<span class="mg-chip">⭐ 점수 <b id="num-score">0</b></span>' +
-        '<span class="mg-chip">🏆 최고 <b id="num-best">' + (SD.numBest || 0) + '</b></span>' +
+         '<span class="mg-chip">🏆 최고 <b id="num-best">' + bestOf('numBestDiff', N.diff) + '</b></span>' +
         '<button class="mg-btn" id="num-undo" onclick="MergeGames.numUndo()">↩ 무르기</button>' +
         '<button class="mg-btn" onclick="MergeGames.numRestart()">↻ 새로 하기</button>' +
       '</div>' +
@@ -532,8 +662,11 @@
         '<button onclick="MergeGames.numMove(1)" aria-label="오른쪽으로">➡️</button>' +
       '</div>';
     var bd = $('num-board');
-    var size = Math.min(window.innerWidth - 32, Math.max(260, window.innerHeight - 430), 380);
+    var size = Math.min(window.innerWidth - 32, Math.max(260, window.innerHeight - 470), 380);
     bd.style.width = size + 'px'; bd.style.height = size + 'px';
+    bd.style.gridTemplateColumns = 'repeat(' + numCfg().size + ',1fr)';
+    bd.style.gridTemplateRows = 'repeat(' + numCfg().size + ',1fr)';
+    bd.className = numCfg().size === 5 ? 'num5' : '';
     var sx = 0, sy = 0;
     bd.addEventListener('pointerdown', function (e) { sx = e.clientX; sy = e.clientY; });
     bd.addEventListener('pointerup', function (e) {
@@ -544,9 +677,9 @@
   }
   function newNumGame() {
     App.Resume.clear('num2048');
-    N.board = new Array(16).fill(0);
-    spawn2048(N.board); spawn2048(N.board);
-    N.score = 0; N.undo = []; N.won2048 = false; N.won4096 = false; N.over = false; N.missionDone = false; N.moves = 0;
+    N.board = new Array(numCfg().size * numCfg().size).fill(0);
+    spawn2048(N.board, null, numCfg().p4); spawn2048(N.board, null, numCfg().p4);
+    N.score = 0; N.undo = []; N.wonGoal = false; N.over = false; N.missionDone = false; N.moves = 0;
     var ov = $('num-over'); if (ov) ov.style.display = 'none';
     drawNum(-1, []);
   }
@@ -560,29 +693,30 @@
       return '<div class="' + cls + fs + '">' + (v || '') + '</div>';
     }).join('');
     $('num-score').textContent = N.score;
-    $('num-best').textContent = SD.numBest || 0;
+    $('num-best').textContent = bestOf('numBestDiff', N.diff);
     $('num-undo').disabled = !N.undo.length;
     $('num-undo').textContent = '↩ 무르기' + (N.undo.length ? ' (' + N.undo.length + ')' : '');
   }
   function numMove(dir) {
     if (N.over || N.pending) return;
-    var res = move2048(N.board, dir);
+    var res = move2048(N.board, dir, numCfg().size);
     if (!res.moved) { U.beep('ng'); return; }
     N.undo.push({ board: N.board.slice(), score: N.score });
-    if (N.undo.length > 10) N.undo.shift();
+    if (N.undo.length > numCfg().undo) N.undo.shift();
     N.board = res.board;
     N.score += res.gained;
     N.moves++;
-    var cell = spawn2048(N.board);
-    if (N.score > (SD.numBest || 0)) { SD.numBest = N.score; save(); }
+    var cell = spawn2048(N.board, null, numCfg().p4);
+    putBest('numBestDiff', N.diff, N.score);
+    if (N.score > (SD.numBest || 0)) SD.numBest = N.score;
+    save();
     var mt = maxTile(N.board);
     if (mt > (SD.numBestTile || 0)) { SD.numBestTile = mt; save(); }
     U.tone(res.gained ? 660 : 440, 0, 0.08, 'sine', 0.08);
     drawNum(cell, res.mergedCells);
     if (!N.missionDone && mt >= 256) { N.missionDone = true; mission('num2048'); }
-    if (mt >= 4096 && !N.won4096) { N.won4096 = true; numCelebrate(4096); }
-    else if (mt >= 2048 && !N.won2048) { N.won2048 = true; numCelebrate(2048); }
-    else if (isOver2048(N.board)) numGameOver();
+    if (mt >= numCfg().goal && !N.wonGoal) { N.wonGoal = true; numCelebrate(numCfg().goal); }
+    else if (isOver2048(N.board, numCfg().size)) numGameOver();
     persistNum();
   }
   function numCelebrate(tile) {
@@ -592,7 +726,7 @@
     ov.innerHTML =
       '<div class="mg-over-card"><div class="mg-over-em">🎉</div>' +
       '<div class="mg-over-title">' + tile + ' 완성!</div>' +
-      '<div class="mg-over-msg">' + (tile === 2048 ? '이제 4096까지 도전해 볼까요?' : '정말 대단해요! 계속 이어서 해요!') + '</div>' +
+       '<div class="mg-over-msg">' + NUM_DIFFS[N.diff].name + ' 목표 달성! 계속 이어서 더 큰 숫자를 만들어 봐요!</div>' +
       '<div class="mg-over-btns"><button class="mg-big-btn" onclick="MergeGames.numContinue()">▶ 계속하기</button>' +
       '<button class="mg-big-btn ghost" onclick="MergeGames.numRestart()">↻ 다시 하기</button></div></div>';
     ov.style.display = 'flex';
@@ -624,21 +758,20 @@
 
   /* ── 🌈 순서 기억하기 화면 ── */
   var PADS = [
-    { em: '🐶', bg: '#ef5350', freq: 392 },
-    { em: '🐱', bg: '#42a5f5', freq: 494 },
-    { em: '🐰', bg: '#66bb6a', freq: 587 },
-    { em: '🐸', bg: '#ffee58', freq: 698 }
+    { em: '🐶', name: '강아지', bg: '#ef5350', freq: 392 },
+    { em: '🐱', name: '고양이', bg: '#42a5f5', freq: 494 },
+    { em: '🐰', name: '토끼', bg: '#66bb6a', freq: 587 },
+    { em: '🐸', name: '개구리', bg: '#ffee58', freq: 698 },
+    { em: '🦊', name: '여우', bg: '#ab47bc', freq: 784 },
+    { em: '🐼', name: '판다', bg: '#26a69a', freq: 880 }
   ];
-  var DIFFS = [
-    { name: '🌱 쉬움', speed: 680, start: 2 },
-    { name: '🌿 보통', speed: 520, start: 3 },
-    { name: '🌳 어려움', speed: 400, start: 4 }
-  ];
-  var SM = { diff: 0, seq: [], input: [], round: 0, phase: 'idle', mistakes: 0, timers: [], rewarded: false, playing: false, pending: false };
+  var DIFFS = SIMON_DIFFS;
+  var SM = { diff: diffOf('simonDiff', 0, 2), seq: [], input: [], round: 0, phase: 'idle', mistakes: 0, timers: [], rewarded: false, playing: false, pending: false };
   function openSimon() {
     App.show('simon');
     var d = App.Resume.get('simon');
-    if (d && d.round >= 2 && Array.isArray(d.seq) && d.seq.length) {
+    if (d && d.round >= 2 && Array.isArray(d.seq) && d.seq.length &&
+        d.seq.every(function (v) { return v >= 0 && v < DIFFS[d.diff || 0].pads; })) {
       SM.diff = d.diff || 0;
       renderSimon();
       SM.pending = true;
@@ -668,20 +801,21 @@
       guideHtml('simon', '👀 반짝이는 순서를 보고 똑같이 눌러요!') +
       '<div class="mg-hud">' +
         '<span class="mg-chip">🎯 <b id="sm-round">0</b>단계</span>' +
-        '<span class="mg-chip">🏆 최고 <b id="sm-best">' + (SD.simonBest || 0) + '</b>단계</span>' +
+        '<span class="mg-chip">🏆 최고 <b id="sm-best">' + bestOf('simonBestDiff', SM.diff) + '</b>단계</span>' +
+        '<span class="mg-chip">❤️ 기회 <b id="sm-lives">' + DIFFS[SM.diff].lives + '</b></span>' +
         '<button class="mg-btn" onclick="MergeGames.simonRestart()">↻ 새로 하기</button>' +
       '</div>' +
       '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>' +
-      '<div class="mg-chips" id="sm-diffs">' +
-        DIFFS.map(function (d, i) {
-          return '<button class="mg-diff' + (i === SM.diff ? ' on' : '') + '" onclick="MergeGames.simonDiff(' + i + ')">' + d.name + '</button>';
-        }).join('') +
-      '</div>' +
+      diffChips(DIFFS, SM.diff, 'simonDiff') +
       '<div class="mg-status" id="sm-status">시작 버튼을 눌러요!</div>' +
-      '<div class="sm-pads">' +
-        PADS.map(function (p, i) {
+      '<div class="sm-pads' + (DIFFS[SM.diff].pads > 4 ? ' six' : '') + '">' +
+        PADS.slice(0, DIFFS[SM.diff].pads).map(function (p, i) {
+          var face = window.SIMON_IMG
+            ? '<span class="sm-face" style="background-image:url(' + window.SIMON_IMG + ');' +
+              'background-position:' + (i % 3) * 50 + '% ' + Math.floor(i / 3) * 100 + '%"></span>'
+            : p.em;
           return '<button class="sm-pad" id="sm-pad-' + i + '" style="background:' + p.bg + '" ' +
-            'onclick="MergeGames.simonTap(' + i + ')" aria-label="순서 버튼 ' + (i + 1) + '">' + p.em + '</button>';
+            'onclick="MergeGames.simonTap(' + i + ')" aria-label="' + p.name + ' 버튼">' + face + '</button>';
         }).join('') +
       '</div>' +
       '<div class="mg-actions" id="sm-actions">' +
@@ -701,13 +835,14 @@
     smClearTimers();
     App.Resume.clear('simon');
     SM.seq = []; SM.round = 0; SM.mistakes = 0; SM.rewarded = false; SM.playing = true;
+    var lv0 = $('sm-lives'); if (lv0) lv0.textContent = DIFFS[SM.diff].lives;
     $('sm-actions').innerHTML = '';
     simonNextRound(true);
   }
   function simonNextRound(first) {
     SM.round++;
     var target = first ? DIFFS[SM.diff].start : SM.seq.length + 1;
-    while (SM.seq.length < target) SM.seq.push(Math.floor(Math.random() * PADS.length));
+    while (SM.seq.length < target) SM.seq.push(Math.floor(Math.random() * DIFFS[SM.diff].pads));
     SM.input = [];
     $('sm-round').textContent = SM.round;
     persistSimon();
@@ -734,7 +869,8 @@
       SM.mistakes++;
       persistSimon();
       U.beep('ng');
-      if (SM.mistakes >= 2) { simonGameOver(); return; }
+      var lv = $('sm-lives'); if (lv) lv.textContent = Math.max(0, DIFFS[SM.diff].lives - SM.mistakes);
+      if (SM.mistakes >= DIFFS[SM.diff].lives) { simonGameOver(); return; }
       SM.phase = 'idle';
       smStatus('앗, 순서가 달랐어요! 한 번 더 보여 줄게요 👀');
       $('sm-actions').innerHTML =
@@ -742,7 +878,9 @@
     } else if (res === 'done') {
       SM.phase = 'idle';
       U.beep('combo');
-      if (SM.round > (SD.simonBest || 0)) { SD.simonBest = SM.round; save(); $('sm-best').textContent = SD.simonBest; }
+      putBest('simonBestDiff', SM.diff, SM.round);
+      if (SM.round > (SD.simonBest || 0)) SD.simonBest = SM.round;
+      save(); $('sm-best').textContent = bestOf('simonBestDiff', SM.diff);
       if (SM.round >= 4) mission('simon');
       if (SM.round >= 8 && !SM.rewarded) {
         SM.rewarded = true;
@@ -765,7 +903,7 @@
   }
 
   /* ── 🔷 패턴 완성하기 화면 ── */
-  var PT = { level: 1, q: 0, correct: 0, cur: null, lock: false, finished: false, pending: false };
+  var PT = { level: diffOf('patternDiff', 0, 2) + 1, q: 0, correct: 0, cur: null, lock: false, finished: false, pending: false };
   var PT_TOTAL = 8;
   function openPattern() {
     App.show('pattern'); renderPattern();
@@ -778,7 +916,7 @@
       $('pt-score').textContent = d.correct || 0;
       App.Resume.ask({
         emoji: '🔷', title: '이어서 할까요?',
-        summary: '패턴 완성하기 · ' + ['🌱 쉬움', '🌿 보통', '🌳 어려움'][(d.level || 1) - 1] +
+        summary: '패턴 완성하기 · ' + PAT_DIFFS[(d.level || 1) - 1].name +
           ' · ' + d.q + '문제 풀고 ' + (d.correct || 0) + '개 맞혔어요',
         onResume: function () {
           PT.pending = false;
@@ -811,10 +949,11 @@
   function patternLevels() {
     $('pt-levels').innerHTML = [1, 2, 3].map(function (lv) {
       var cleared = (SD.patternCleared || []).indexOf(lv) >= 0;
-      return '<button class="mg-diff' + (lv === PT.level ? ' on' : '') + '" ' +
+      var d = PAT_DIFFS[lv - 1];
+      return '<button class="mg-diff' + (lv === PT.level ? ' on' : '') + '" title="' + d.desc + '" ' +
         'onclick="MergeGames.patternStart(' + lv + ')">' +
-        ['🌱 쉬움', '🌿 보통', '🌳 어려움'][lv - 1] + (cleared ? ' ⭐' : '') + '</button>';
-    }).join('');
+        d.name + ' <small>' + d.age + '</small>' + (cleared ? ' ⭐' : '') + '</button>';
+    }).join('') + '<div class="mg-diff-desc">' + PAT_DIFFS[PT.level - 1].desc + '</div>';
   }
   function patternStart(level, force) {
     if (!force && !PT.finished && PT.q > 0 && PT.q < PT_TOTAL) {
@@ -826,6 +965,7 @@
     }
     App.Resume.clear('pattern');
     PT.level = level; PT.q = 0; PT.correct = 0; PT.finished = false;
+    SD.patternDiff = level - 1; save();
     patternLevels();
     $('pt-actions').innerHTML = '';
     patternNext();
@@ -840,10 +980,12 @@
     persistPattern();
     $('pt-prog').textContent = (PT.q + 1) + ' / ' + PT_TOTAL + ' 문제';
     $('pt-score').textContent = PT.correct;
-    $('pt-status').textContent = '다음에 올 그림은 무엇일까요?';
+    $('pt-status').textContent = PT.cur.kind === 'num' ? '숫자 규칙을 찾아요! 다음 숫자는?' : '다음에 올 그림은 무엇일까요?';
+    $('pt-seq').className = 'pt-seq' + (PT.cur.shown.length > 5 ? ' many' : '');
     $('pt-seq').innerHTML = PT.cur.shown.map(function (e) {
       return '<span class="pt-item">' + e + '</span>';
     }).join('') + '<span class="pt-item blank">❓</span>';
+    $('pt-choices').className = 'pt-choices' + (PT.cur.choices.length > 3 ? ' four' : '');
     $('pt-choices').innerHTML = PT.cur.choices.map(function (e, i) {
       return '<button class="pt-choice" onclick="MergeGames.patternAnswer(' + i + ')">' + e + '</button>';
     }).join('');
@@ -899,7 +1041,7 @@
       '<button class="mg-big-btn ghost" onclick="App.home()">🏠 홈으로</button>';
     if (firstClear) {
       setTimeout(function () {
-        App.earnReward('🔷', '패턴 완성하기 ' + ['쉬움', '보통', '어려움'][PT.level - 1] + ' 단계를 깼어요!');
+        App.earnReward('🔷', '패턴 완성하기 ' + PAT_DIFFS[PT.level - 1].name + ' 단계를 깼어요!');
       }, 450);
     }
   }
@@ -908,6 +1050,16 @@
   window.MergeGames = {
     say: say,
     openFruit: openFruit,
+    fruitDiff: function (i) {
+      if (i === F.diff) return;
+      var go = function () {
+        F.diff = i; SD.fruitDiff = i; save(); F.pending = false;
+        App.Resume.clear('fruit'); renderFruit(); newFruitGame();
+      };
+      if (F.w && !F.w.over && F.drops > 0) {
+        App.Resume.confirmNew({ emoji: '🍉', summary: '난이도를 바꾸면 지금 판(점수 ' + F.w.score + '점)은 사라져요.', onConfirm: go });
+      } else go();
+    },
     fruitRestart: function () {
       if (F.w && !F.w.over && F.drops > 0) {
         App.Resume.confirmNew({
@@ -917,6 +1069,16 @@
       } else newFruitGame();
     },
     openNum: openNum, numMove: numMove, numUndo: numUndo,
+    numDiff: function (i) {
+      if (i === N.diff) return;
+      var go = function () {
+        N.diff = i; SD.numDiff = i; save(); N.pending = false;
+        App.Resume.clear('num2048'); renderNum(); newNumGame();
+      };
+      if (!N.over && N.moves > 0) {
+        App.Resume.confirmNew({ emoji: '🔢', summary: '난이도를 바꾸면 지금 판(점수 ' + N.score + '점)은 사라져요.', onConfirm: go });
+      } else go();
+    },
     numRestart: function () {
       if (!N.over && N.moves > 0) {
         App.Resume.confirmNew({
@@ -928,7 +1090,7 @@
     numContinue: function () { var ov = $('num-over'); if (ov) ov.style.display = 'none'; },
     openSimon: openSimon,
     simonDiff: function (i) {
-      var go = function () { SM.diff = i; smClearTimers(); SM.phase = 'idle'; SM.playing = false; App.Resume.clear('simon'); renderSimon(); };
+      var go = function () { SM.diff = i; SD.simonDiff = i; save(); smClearTimers(); SM.phase = 'idle'; SM.playing = false; App.Resume.clear('simon'); renderSimon(); };
       if (SM.playing && SM.round >= 2) {
         App.Resume.confirmNew({ emoji: '🌈', summary: '난이도를 바꾸면 지금 판(' + SM.round + '단계)은 사라져요.', onConfirm: go });
       } else go();
@@ -944,7 +1106,19 @@
     simonStart: simonStart, simonTap: simonTap,
     simonReplay: function () { SM.input = []; $('sm-actions').innerHTML = ''; simonPlayback(); },
     openPattern: openPattern, patternStart: patternStart, patternAnswer: patternAnswer,
-    patternRestart: function () { patternStart(PT.level); }
+    patternRestart: function () { patternStart(PT.level); },
+    _qa: function () {
+      return {
+        fruit: { diff: F.diff, drops: F.drops, score: F.w ? F.w.score : 0, over: !!(F.w && F.w.over),
+          fruits: F.w ? F.w.fruits.length : 0, lineY: F.w ? F.w.lineY : 0, img: fruitImgReady },
+        num: { diff: N.diff, size: numCfg().size, moves: N.moves, score: N.score, over: N.over,
+          board: N.board.slice(), undo: N.undo.length },
+        simon: { diff: SM.diff, round: SM.round, phase: SM.phase, seq: SM.seq.slice(),
+          mistakes: SM.mistakes, lives: DIFFS[SM.diff].lives, pads: DIFFS[SM.diff].pads },
+        pattern: { level: PT.level, q: PT.q, correct: PT.correct, finished: PT.finished,
+          cur: PT.cur ? { shown: PT.cur.shown.slice(), answer: PT.cur.answer, choices: PT.cur.choices.slice(), kind: PT.cur.kind } : null }
+      };
+    }
   };
   App.openFruit = openFruit;
   App.openNum2048 = openNum;

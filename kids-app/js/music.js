@@ -1,5 +1,9 @@
 /* kids-app/js/music.js — 🎹 미니 피아노
-   자유 연주 + 동요 5곡 따라치기(건반 하이라이트 가이드) + 음색 3종(피아노·실로폰·오르골) */
+   자유 연주(녹음·재생 포함) + 단계별 동요 따라치기 + 음색 3종(피아노·실로폰·오르골)
+   단계: 쉬움(5~6살 짧은 곡) / 보통(7살) / 도전(8~10살 긴 곡·빠른 곡·가이드 끄기).
+   곡마다 별(★) 최고 기록을 남기고, 스티커·미션은 곡마다 하루 한 번만 준다.
+   새 세이브 필드: pianoLevel·pianoTimbre·pianoSong·pianoGuide·pianoBest·
+   pianoRewarded·pianoRec (기존 pianoPlayed는 그대로). */
 (function () {
   'use strict';
 
@@ -28,26 +32,46 @@
 
   var F = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.00, A: 440.00, B: 493.88, C5: 523.25 };
 
+  var LEVELS = [
+    { id: 'easy', label: '😊 쉬움', sub: '5~6살 · 짧은 곡' },
+    { id: 'normal', label: '🤔 보통', sub: '7살' },
+    { id: 'hard', label: '🔥 도전', sub: '8~10살 · 긴 곡·빠른 곡' }
+  ];
   var SONGS = [
     {
-      id: 'twinkle', name: '⭐ 반짝반짝', bpm: 116,
+      id: 'plane', lv: 'easy', name: '✈️ 비행기', bpm: 104,
+      seq: ['E', 'D', 'C', 'D', 'E', 'E', 'E', 'D', 'D', 'D', 'E', 'G', 'G']
+    },
+    {
+      id: 'twinkle', lv: 'easy', name: '⭐ 반짝반짝', bpm: 116,
       seq: ['C', 'C', 'G', 'G', 'A', 'A', 'G', 'F', 'F', 'E', 'E', 'D', 'D', 'C']
     },
     {
-      id: 'school', name: '🔔 학교종', bpm: 124,
+      id: 'school', lv: 'normal', name: '🔔 학교종', bpm: 124,
       seq: ['G', 'G', 'A', 'A', 'G', 'G', 'E', 'G', 'G', 'E', 'E', 'D', 'G', 'G', 'A', 'A', 'G', 'G', 'E', 'D', 'G', 'E', 'C']
     },
     {
-      id: 'butterfly', name: '🦋 나비야', bpm: 120,
+      id: 'butterfly', lv: 'normal', name: '🦋 나비야', bpm: 120,
       seq: ['G', 'E', 'E', 'F', 'D', 'D', 'C', 'D', 'E', 'F', 'G', 'G', 'G', 'G', 'E', 'E', 'F', 'D', 'D', 'C', 'E', 'G', 'G', 'E']
     },
     {
-      id: 'bear', name: '🐻 곰 세 마리', bpm: 112,
+      id: 'bear', lv: 'normal', name: '🐻 곰 세 마리', bpm: 112,
       seq: ['C', 'C', 'C', 'E', 'G', 'G', 'G', 'F', 'E', 'D', 'C', 'C', 'C', 'C', 'E', 'G', 'G', 'G', 'F', 'E', 'D', 'C']
     },
     {
-      id: 'birthday', name: '🎂 생일 축하', bpm: 108,
+      id: 'birthday', lv: 'hard', name: '🎂 생일 축하', bpm: 108,
       seq: ['G', 'G', 'A', 'G', 'C5', 'B', 'G', 'G', 'A', 'G', 'D', 'C5', 'G', 'G', 'G', 'E', 'C5', 'B', 'A', 'F', 'F', 'E', 'C5', 'D', 'C5']
+    },
+    {
+      id: 'twinkleLong', lv: 'hard', name: '🌟 반짝반짝 긴 버전', bpm: 126,
+      seq: ['C', 'C', 'G', 'G', 'A', 'A', 'G', 'F', 'F', 'E', 'E', 'D', 'D', 'C',
+        'G', 'G', 'F', 'F', 'E', 'E', 'D', 'G', 'G', 'F', 'F', 'E', 'E', 'D',
+        'C', 'C', 'G', 'G', 'A', 'A', 'G', 'F', 'F', 'E', 'E', 'D', 'D', 'C']
+    },
+    {
+      id: 'march', lv: 'hard', name: '🌈 무지개 행진', bpm: 152,
+      seq: ['C', 'E', 'G', 'C5', 'G', 'E', 'C', 'E', 'G', 'A', 'G', 'E',
+        'D', 'E', 'F', 'G', 'A', 'G', 'F', 'E', 'D', 'C', 'D', 'E', 'C']
     }
   ];
 
@@ -59,7 +83,10 @@
 
   var timbre = 'piano';
   var mode = 'free';
-  var songIdx = 0;
+  var songIdx = 1;
+  var level = 'easy';
+  var guideOn = true;
+  var mistakes = 0;
   var pos = 0;
   var playing = false;
   var listenTimer = null;
@@ -67,6 +94,48 @@
   var logTimer = null;
   var noteCount = 0;
   var keyEls = {};   // key -> element
+  var recording = false, recStart = 0, recNotes = [], playTimers = [];
+
+  function todayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function songsOfLevel(lv) {
+    var out = [];
+    SONGS.forEach(function (s, i) { if ((s.lv || 'normal') === lv) out.push(i); });
+    return out;
+  }
+  function persist() {
+    App.SD.pianoLevel = level;
+    App.SD.pianoTimbre = timbre;
+    App.SD.pianoSong = SONGS[songIdx].id;
+    App.SD.pianoGuide = guideOn;
+    App.writeSave();
+  }
+  function injectStyle() {
+    if ($id('music-e-css')) return;
+    var st = document.createElement('style');
+    st.id = 'music-e-css';
+    var img = window.IMG_E || {};
+    var css = [
+      '.piano-level-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:7px;}',
+      '.piano-lv-chip{font-family:Jua,sans-serif;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);border-radius:999px;padding:6px 12px;font-size:.78rem;color:#fff;cursor:pointer;min-height:38px;}',
+      '.piano-lv-chip.active{background:#FFD93D;border-color:#FFD93D;color:#5a3e00;}',
+      '.piano-lv-chip small{display:block;font-size:.6rem;opacity:.8;}',
+      '.song-btn .song-stars{color:#FFD93D;font-size:.68rem;margin-left:4px;}',
+      '.song-btn{min-height:38px;}',
+      '.piano-extra-row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:2px;}',
+      '.piano-ex-btn{font-family:Jua,sans-serif;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);border-radius:999px;padding:7px 13px;font-size:.78rem;color:#fff;cursor:pointer;min-height:38px;}',
+      '.piano-ex-btn.active{background:#FF6B9D;border-color:#FF6B9D;}',
+      '.piano-ex-btn:disabled{opacity:.45;}',
+      '#piano .white-key{font-size:.82rem;padding-bottom:10px;}',
+      '#piano .black-key{color:#cfd8ff;font-size:.58rem;font-family:Jua,sans-serif;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;}',
+      '.piano-display{max-width:94vw;box-sizing:border-box;}'
+    ];
+    if (img.piano) css.push('#piano{background:linear-gradient(rgba(13,17,43,.55),rgba(13,17,43,.78)),url(' + img.piano + ') center/cover;}');
+    st.textContent = css.join('\n');
+    (document.head || document.body).appendChild(st);
+  }
 
   /* ── 소리 ─────────────────────────────────────── */
 
@@ -161,6 +230,8 @@
       k.style.width = bkW + 'px';
       k.style.height = bkH + 'px';
       k.dataset.key = n.key;
+      k.textContent = n.name;
+      k.setAttribute('aria-label', n.name);
       bindKey(k, n);
       wrap.appendChild(k);
       keyEls[n.key] = k;
@@ -183,6 +254,9 @@
     logNote(note.name);
     el.classList.add('key-hit');
     setTimeout(function () { el.classList.remove('key-hit'); }, 220);
+    if (recording && recNotes.length < 64) {
+      recNotes.push({ k: note.key, t: Date.now() - recStart });
+    }
 
     if (mode === 'song' && !playing) {
       var want = SONGS[songIdx].seq[pos];
@@ -192,7 +266,10 @@
         if (pos >= SONGS[songIdx].seq.length) songComplete();
         else updateGuide();
       } else {
-        setText('piano-notes', '다른 건반! ' + (keyEls[want] ? keyEls[want].textContent : '') + ' 를 눌러봐요 🎯');
+        mistakes++;
+        setText('piano-notes', guideOn
+          ? '다른 건반! ' + (keyEls[want] ? keyEls[want].textContent : '') + ' 를 눌러봐요 🎯'
+          : '다른 건반이에요! 소리를 떠올려 봐요 🎯 (' + (pos + 1) + '/' + SONGS[songIdx].seq.length + ')');
       }
     }
   }
@@ -203,14 +280,54 @@
     return '🎵 ' + SONGS[songIdx].name;
   }
 
+  function buildLevelRow() {
+    var songs = $id('piano-songs');
+    if (!songs || !songs.parentNode) return;
+    var row = $id('piano-levels');
+    if (!row) {
+      row = document.createElement('div');
+      row.id = 'piano-levels';
+      row.className = 'piano-level-row';
+      songs.parentNode.insertBefore(row, songs);
+    }
+    row.style.display = mode === 'song' ? 'flex' : 'none';
+    row.innerHTML = '';
+    LEVELS.forEach(function (lv) {
+      var b = document.createElement('button');
+      b.className = 'piano-lv-chip' + (lv.id === level ? ' active' : '');
+      b.innerHTML = lv.label + '<small>' + lv.sub + '</small>';
+      b.onclick = function () { setLevel(lv.id); };
+      row.appendChild(b);
+    });
+  }
+
+  function setLevel(lv) {
+    level = lv;
+    /* 도전 단계는 처음엔 가이드를 꺼서 귀로 찾게 한다(언제든 다시 켤 수 있다). */
+    if (lv === 'hard' && App.SD.pianoGuide === undefined) guideOn = false;
+    var list = songsOfLevel(lv);
+    if (list.indexOf(songIdx) < 0 && list.length) songIdx = list[0];
+    pos = 0;
+    mistakes = 0;
+    persist();
+    buildLevelRow();
+    buildSongButtons();
+    buildExtraRow();
+    setText('piano-notes', currentSongTitle());
+    updateGuide();
+  }
+
   function buildSongButtons() {
     var box = $id('piano-songs');
     if (!box) return;
     box.innerHTML = '';
-    SONGS.forEach(function (s, i) {
+    var best = App.SD.pianoBest || {};
+    songsOfLevel(level).forEach(function (i) {
+      var s = SONGS[i];
       var b = document.createElement('button');
       b.className = 'song-btn' + (i === songIdx ? ' active' : '');
-      b.textContent = s.name;
+      var stars = best[s.id] || 0;
+      b.innerHTML = s.name + (stars ? '<span class="song-stars">' + '★'.repeat(stars) + '</span>' : '');
       b.onclick = function () { selectSong(i); };
       box.appendChild(b);
     });
@@ -220,10 +337,95 @@
     stopListen();
     songIdx = i;
     pos = 0;
-    var btns = document.querySelectorAll('#piano-songs .song-btn');
-    for (var k = 0; k < btns.length; k++) btns[k].classList.toggle('active', k === i);
+    mistakes = 0;
+    persist();
+    buildSongButtons();
     setText('piano-notes', currentSongTitle());
     updateGuide();
+  }
+
+  /* 가이드 켜기/끄기 · 내 연주 녹음/재생 */
+  function buildExtraRow() {
+    var wrap = $id('piano-wrap');
+    if (!wrap || !wrap.parentNode) return;
+    var row = $id('piano-extra');
+    if (!row) {
+      row = document.createElement('div');
+      row.id = 'piano-extra';
+      row.className = 'piano-extra-row';
+      if (wrap.nextSibling) wrap.parentNode.insertBefore(row, wrap.nextSibling);
+      else wrap.parentNode.appendChild(row);
+    }
+    var hasRec = (App.SD.pianoRec && App.SD.pianoRec.length) || recNotes.length;
+    row.innerHTML = '';
+    var g = document.createElement('button');
+    g.className = 'piano-ex-btn' + (guideOn ? ' active' : '');
+    g.textContent = guideOn ? '👀 가이드 켜짐' : '🙈 가이드 꺼짐';
+    g.onclick = function () {
+      guideOn = !guideOn;
+      persist();
+      buildExtraRow();
+      updateGuide();
+    };
+    var r = document.createElement('button');
+    r.className = 'piano-ex-btn' + (recording ? ' active' : '');
+    r.textContent = recording ? '⏹ 녹음 끝내기' : '⏺ 내 연주 녹음';
+    r.onclick = toggleRecord;
+    var p = document.createElement('button');
+    p.className = 'piano-ex-btn';
+    p.textContent = '▶ 내 연주 듣기';
+    p.disabled = !hasRec;
+    p.onclick = playRecording;
+    row.appendChild(g);
+    row.appendChild(r);
+    row.appendChild(p);
+  }
+
+  function toggleRecord() {
+    if (recording) {
+      recording = false;
+      if (recNotes.length) {
+        App.SD.pianoRec = recNotes.slice(0, 64);
+        App.writeSave();
+        setText('piano-notes', '🎼 ' + recNotes.length + '개 음을 녹음했어요! ▶ 로 들어봐요');
+      } else {
+        setText('piano-notes', '녹음된 음이 없어요. 건반을 눌러 봐요 🎵');
+      }
+    } else {
+      stopPlayback();
+      recording = true;
+      recNotes = [];
+      recStart = Date.now();
+      setText('piano-notes', '⏺ 녹음 중… 건반을 눌러 연주해 봐요!');
+    }
+    buildExtraRow();
+  }
+
+  function playRecording() {
+    var notes = (App.SD.pianoRec && App.SD.pianoRec.length) ? App.SD.pianoRec : recNotes;
+    if (!notes || !notes.length) return;
+    stopPlayback();
+    stopListen();
+    setText('piano-notes', '▶ 내 연주를 듣고 있어요 🎶');
+    notes.forEach(function (n) {
+      playTimers.push(setTimeout(function () {
+        if (F[n.k]) playFreq(F[n.k], 0.8);
+        var el = keyEls[n.k];
+        if (el) {
+          el.classList.add('guide');
+          setTimeout(function () { el.classList.remove('guide'); }, 260);
+        }
+      }, Math.min(n.t || 0, 30000)));
+    });
+    var last = notes[notes.length - 1];
+    playTimers.push(setTimeout(function () {
+      setText('piano-notes', mode === 'song' ? currentSongTitle() : '건반을 탭해봐요! 🎵');
+    }, Math.min((last.t || 0) + 900, 31000)));
+  }
+
+  function stopPlayback() {
+    playTimers.forEach(function (t) { clearTimeout(t); });
+    playTimers = [];
   }
 
   function buildTimbres() {
@@ -236,8 +438,8 @@
       b.textContent = t.name;
       b.onclick = function () {
         timbre = t.id;
-        var all = document.querySelectorAll('.timbre-btn');
-        for (var k = 0; k < all.length; k++) all[k].classList.toggle('active', all[k].textContent === t.name);
+        persist();
+        buildTimbres();
         playFreq(440, 0.6);
       };
       box.appendChild(b);
@@ -259,23 +461,40 @@
       });
     }
     var want = seq[pos];
-    if (want && keyEls[want]) keyEls[want].classList.add('guide');
+    if (guideOn && want && keyEls[want]) keyEls[want].classList.add('guide');
   }
 
   function songComplete() {
     playing = false;
     stopListen();
+    var song = SONGS[songIdx];
+    var stars = mistakes === 0 ? 3 : mistakes <= 3 ? 2 : 1;
+    if (!guideOn && mistakes <= 1) stars = 3;
+    if (!App.SD.pianoBest || typeof App.SD.pianoBest !== 'object') App.SD.pianoBest = {};
+    if (!App.SD.pianoRewarded || typeof App.SD.pianoRewarded !== 'object') App.SD.pianoRewarded = {};
+    var isBest = stars > (App.SD.pianoBest[song.id] || 0);
+    if (isBest) App.SD.pianoBest[song.id] = stars;
     App.SD.pianoPlayed = (App.SD.pianoPlayed || 0) + 3;
+    /* 스티커·미션은 곡마다 하루 한 번만(같은 곡 반복 완주로 모으는 것 방지) */
+    var already = App.SD.pianoRewarded[song.id] === todayKey();
+    if (!already) App.SD.pianoRewarded[song.id] = todayKey();
     App.writeSave();
     App.checkAch();
-    if (window.Mission) window.Mission.add('piano');
+    if (!already && window.Mission) window.Mission.add('piano');
     Util.doConfetti();
     Util.beep('win');
-    setText('piano-notes', '🎉 완주! ' + SONGS[songIdx].name);
+    var starTx = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    setText('piano-notes', '🎉 완주! ' + song.name + ' ' + starTx);
+    buildSongButtons();
     setTimeout(function () {
-      App.earnReward('🎹', SONGS[songIdx].name + ' 완주! 정말 멋져요! 🎶');
+      if (!already) {
+        App.earnReward('🎹', song.name + ' 완주 ' + starTx + (mistakes ? ' (실수 ' + mistakes + '번)' : ' 실수 없이!') + ' 정말 멋져요! 🎶');
+      } else {
+        App.showPop('🎹', song.name + ' 완주 ' + starTx + (isBest ? ' 최고 기록을 세웠어요!' : '') + ' 스티커는 내일 또 받을 수 있어요.', '완주했어요!');
+      }
     }, 400);
     pos = 0;
+    mistakes = 0;
     updateGuide();
   }
 
@@ -287,6 +506,7 @@
     playing = true;
     var seq = SONGS[songIdx].seq;
     var beat = 60 / SONGS[songIdx].bpm;
+    mistakes = 0;
     var i = 0;
     setText('piano-notes', currentSongTitle() + ' 듣는 중…');
     var step = function () {
@@ -302,7 +522,8 @@
       playFreq(F[key], timbre === 'box' ? 1.4 : 0.7);
       if (el) {
         el.classList.add('guide');
-        setTimeout(function () { if (!playing) return; }, 10);
+        el.classList.add('key-hit');
+        setTimeout(function () { el.classList.remove('key-hit'); }, 240);
       }
       i++;
       listenTimer = setTimeout(function () {
@@ -328,6 +549,8 @@
     if (s) s.classList.toggle('active', mode === 'song');
     var songs = $id('piano-songs');
     if (songs) songs.style.display = mode === 'song' ? 'flex' : 'none';
+    var lvRow = $id('piano-levels');
+    if (lvRow) lvRow.style.display = mode === 'song' ? 'flex' : 'none';
     if (mode === 'free') {
       stopListen();
       pos = 0;
@@ -339,10 +562,23 @@
   }
 
   function open() {
+    injectStyle();
     App.show('piano');
-    timbre = 'piano';
+    var SD = App.SD;
+    if (SD.pianoLevel && songsOfLevel(SD.pianoLevel).length) level = SD.pianoLevel;
+    if (SD.pianoTimbre) timbre = SD.pianoTimbre;
+    if (typeof SD.pianoGuide === 'boolean') guideOn = SD.pianoGuide;
+    if (SD.pianoSong) {
+      for (var i = 0; i < SONGS.length; i++) {
+        if (SONGS[i].id === SD.pianoSong) { songIdx = i; level = SONGS[i].lv || level; break; }
+      }
+    }
+    pos = 0;
+    mistakes = 0;
     buildTimbres();
+    buildLevelRow();
     buildSongButtons();
+    buildExtraRow();
     setMode('free');
     buildKeys();
     setTimeout(buildKeys, 180);
@@ -350,8 +586,9 @@
 
   window.Piano = {
     setMode: setMode, listen: listen, stop: stopListen,
-    _qa: function () { return { mode: mode, song: SONGS[songIdx].name, pos: pos, len: SONGS[songIdx].seq.length, timbre: timbre, keys: Object.keys(keyEls).length, playing: playing }; }
+    _qa: function () { return { mode: mode, level: level, song: SONGS[songIdx].name, songId: SONGS[songIdx].id, songs: SONGS.length, pos: pos, len: SONGS[songIdx].seq.length, mistakes: mistakes, guide: guideOn, timbre: timbre, keys: Object.keys(keyEls).length, playing: playing, best: App.SD.pianoBest || {} }; }
   };
   App.openPiano = open;
   App.onLeave.push(stopListen);
+  App.onLeave.push(stopPlayback);
 })();
