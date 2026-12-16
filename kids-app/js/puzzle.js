@@ -10,7 +10,7 @@
   var App = window.App;
 
   var curStage = 1, px = 80, sc = 0, el = 0, tid = null, sel = null, bd = [],
-    hintUsed = false, big = null, errCnt = 0, n = 2;
+    hintUsed = false, big = null, errCnt = 0, n = 2, ghostOn = true;
   var pendingRestore = null, playing = false;
 
   /* ── 💾 이어하기: 맞춘 조각·점수·시간을 자동 저장 ── */
@@ -240,6 +240,11 @@
       c.id = 'pcell-' + i;
       c.style.width = px + 'px';
       c.style.height = px + 'px';
+      if (ghostOn && big) {
+        var gh = slice(i);
+        gh.className = 'p-ghost';
+        c.appendChild(gh);
+      }
       c.onclick = (function (k) { return function () { tapCell(k); }; })(i);
       e.appendChild(c);
     }
@@ -285,6 +290,7 @@
     if (pid === idx) {
       placeOn(idx, pid);
       flash('pcell-' + idx, 'cf');
+      sparkleCell(idx);
       sc += hintUsed ? 5 : 10;
       setText('p-sc', String(sc));
       Util.beep('ok');
@@ -312,6 +318,43 @@
     ce.appendChild(slice(pid));
     pe.classList.add('used');
     sel = null;
+  }
+
+  function sparkleCell(idx) {
+    var ce = $id('pcell-' + idx);
+    if (!ce) return;
+    ce.classList.add('p-pop');
+    setTimeout(function () { ce.classList.remove('p-pop'); }, 420);
+    var board = $id('p-board');
+    for (var i = 0; i < 6; i++) {
+      var sp = document.createElement('span');
+      sp.className = 'p-spark';
+      sp.textContent = ['⭐', '✨', '💫'][i % 3];
+      var ang = Math.random() * Math.PI * 2;
+      sp.style.cssText = 'left:' + (ce.offsetLeft + ce.offsetWidth / 2) + 'px;top:' +
+        (ce.offsetTop + ce.offsetHeight / 2) + 'px;--dx:' + Math.cos(ang) * 38 + 'px;--dy:' +
+        (Math.sin(ang) * 32 - 16) + 'px;';
+      board.appendChild(sp);
+      (function (node) { setTimeout(function () { node.remove(); }, 750); })(sp);
+    }
+  }
+  function toggleGhost() {
+    ghostOn = !ghostOn;
+    var btn = $id('p-ghost-btn');
+    if (btn) btn.textContent = ghostOn ? '👀미리보기 끄기' : '👀미리보기 켜기';
+    /* 맞춘 조각은 그대로 두고 빈 칸 미리보기만 다시 그린다 */
+    for (var i = 0; i < n * n; i++) {
+      if (bd[i] !== -1) continue;
+      var ce = $id('pcell-' + i);
+      if (!ce) continue;
+      ce.innerHTML = '';
+      if (ghostOn && big) {
+        var gh = slice(i);
+        gh.className = 'p-ghost';
+        ce.appendChild(gh);
+      }
+    }
+    guide(ghostOn ? '👀 흐린 그림을 보고 맞춰요!' : '💪 미리보기 없이 도전!');
   }
 
   function chkWin() {
@@ -454,7 +497,7 @@
     } else { App.Resume.clear('puzzle'); selectStage(curStage, { force: true }); }
   }
 
-  window.Puzzle = { open: open, showMap: showMap, hint: hint, shuffleTray: shuffleTray, restart: restart,
+  window.Puzzle = { open: open, showMap: showMap, hint: hint, shuffleTray: shuffleTray, restart: restart, toggleGhost: toggleGhost,
     _qa: function () { return { stage: curStage, placed: placedCount(), sc: sc, err: errCnt, playing: playing }; } };
   App.openPuzzle = open;
   App.onLeave.push(clearTimer);

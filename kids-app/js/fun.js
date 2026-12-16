@@ -127,12 +127,42 @@
       c.dataset.i = String(i);
       c.style.width = cardSz + 'px';
       c.style.height = cardSz + 'px';
-      c.innerHTML = '<div class="mem-inner"><div class="mem-face mem-back">?</div>' +
+      c.innerHTML = '<div class="mem-inner"><div class="mem-face mem-back">⭐</div>' +
         '<div class="mem-face mem-front" style="font-size:' + Math.round(cardSz * 0.52) + 'px">' + em + '</div></div>';
       if (memMatchedIdx.indexOf(i) >= 0) c.classList.add('matched', 'flipped');
       c.onclick = function () { memFlip(c, i); };
       grid.appendChild(c);
     });
+    /* 처음에 잠깐 보여 주는 미리보기 — 외울 시간을 준다 */
+    if (memMatched === 0 && memTries === 0) {
+      memLocked = true;
+      setText('mem-guide', '👀 잘 외워요! 곧 뒤집혀요!');
+      var cards = grid.querySelectorAll('.mem-card');
+      cards.forEach(function (c) { c.classList.add('flipped'); });
+      var peekMs = [2200, 1600, 1100][memDiff] || 1600;
+      setTimeout(function () {
+        cards.forEach(function (c) { if (!c.classList.contains('matched')) c.classList.remove('flipped'); });
+        memLocked = false;
+        setText('mem-guide', '🃏 같은 그림 두 장을 찾아요!');
+      }, peekMs);
+    } else {
+      setText('mem-guide', '🃏 같은 그림 두 장을 찾아요!');
+    }
+  }
+  function memBurst(card) {
+    if (!card) return;
+    var grid = $id('mem-grid');
+    for (var i = 0; i < 6; i++) {
+      var sp = document.createElement('span');
+      sp.className = 'mem-spark';
+      sp.textContent = ['⭐', '✨', '💫'][i % 3];
+      var ang = Math.random() * Math.PI * 2;
+      sp.style.cssText = 'left:' + (card.offsetLeft + card.offsetWidth / 2) + 'px;top:' +
+        (card.offsetTop + card.offsetHeight / 2) + 'px;--dx:' + Math.cos(ang) * 36 + 'px;--dy:' +
+        (Math.sin(ang) * 30 - 14) + 'px;';
+      grid.appendChild(sp);
+      (function (n) { setTimeout(function () { n.remove(); }, 750); })(sp);
+    }
   }
 
   function memFlip(card, idx) {
@@ -152,6 +182,8 @@
         var cb = document.querySelector('.mem-card[data-i="' + b + '"]');
         if (ca) ca.classList.add('matched');
         if (cb) cb.classList.add('matched');
+        memBurst(ca); memBurst(cb);
+        setText('mem-guide', '🎉 짝을 찾았어요! ' + (memPairs - memMatched) + '쌍 남았어요!');
         memMatchedIdx.push(a, b);
         memOpen = [];
         Util.beep('combo');
@@ -162,7 +194,12 @@
         persistMemory();
         var wa = document.querySelector('.mem-card[data-i="' + a + '"]');
         var wb = document.querySelector('.mem-card[data-i="' + b + '"]');
+        if (wa) wa.classList.add('shake');
+        if (wb) wb.classList.add('shake');
+        setText('mem-guide', '🤔 다른 그림이에요. 위치를 기억해요!');
         setTimeout(function () {
+          if (wa) wa.classList.remove('shake');
+          if (wb) wb.classList.remove('shake');
           if (wa) wa.classList.remove('flipped');
           if (wb) wb.classList.remove('flipped');
           memOpen = [];
@@ -270,7 +307,7 @@
     var bg = type === 'bomb' ? 'radial-gradient(circle at 35% 30%,#555,#111)'
       : type === 'gold' ? 'radial-gradient(circle at 35% 30%,#fff3b0,#FFB300)'
         : type === 'rainbow' ? 'linear-gradient(135deg,#ff9a9e,#fad0c4,#a1c4fd,#c2e9fb)'
-          : col;
+          : 'radial-gradient(circle at 32% 28%,rgba(255,255,255,.95),rgba(255,255,255,.25) 34%,' + col + ' 62%)';
     el.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + x + 'px;bottom:-' + size + 'px;background:' + bg + ';font-size:' + (size * 0.44) + 'px;';
     el.textContent = em;
     var obj = { el: el, x: x, y: -size, vx: (Math.random() - 0.5) * 1.4, vy: speed + Math.random() * 1.6, size: size, type: type, popped: false };
@@ -317,6 +354,12 @@
     b.popped = true;
     var field = $id('bal-field');
     b.el.classList.add('bal-pop');
+    var ring = document.createElement('div');
+    ring.className = 'bal-ring';
+    ring.style.cssText = 'left:' + (b.x + b.size / 2) + 'px;bottom:' +
+      (parseFloat(b.el.style.bottom || '0') + b.size / 2) + 'px;width:' + b.size + 'px;height:' + b.size + 'px;';
+    field.appendChild(ring);
+    setTimeout(function () { ring.remove(); }, 480);
 
     if (b.type === 'bomb') {
       balSc = Math.max(0, balSc - 10);
@@ -391,248 +434,222 @@
     }
   }
 
-  /* ══════════════════ 🔍 틀린그림찾기 ══════════════════ */
+  /* ══════════════════ 🔍 틀린그림찾기 (그림책 장면 6종 · 난이도 3단계) ══════════════════
+     장면 이미지는 생성 일러스트 원본 1장을 기준으로 국소 수정(색 바꾸기·추가·제거)한 쌍.
+     쉬움 3개 · 보통 5개 · 어려움 7개. 이미지 데이터는 js/diff-img-<장면>.js 를
+     장면 선택 시에만 불러온다(초기 로딩 가볍게). */
 
-  var DIFF_STAGES = [
-    {
-      name: '숲속 소풍', bg1: '#bfe6a8', bg2: '#7ec850', ground: '#5aa83c',
-      items: [
-        { em: '☀️', x: 0.82, y: 0.12, s: 40 }, { em: '☁️', x: 0.24, y: 0.12, s: 34 },
-        { em: '🌳', x: 0.16, y: 0.55, s: 62 }, { em: '🌳', x: 0.86, y: 0.62, s: 54 },
-        { em: '🧺', x: 0.50, y: 0.78, s: 40 }, { em: '🍄', x: 0.30, y: 0.86, s: 26 },
-        { em: '🦋', x: 0.66, y: 0.42, s: 28 }, { em: '🐰', x: 0.72, y: 0.80, s: 36 },
-        { em: '🌼', x: 0.42, y: 0.92, s: 22 }
-      ]
-    },
-    {
-      name: '바닷속 친구들', bg1: '#8fd8f0', bg2: '#1f7fa8', ground: '#e8d5a3',
-      items: [
-        { em: '🐠', x: 0.22, y: 0.30, s: 36 }, { em: '🐠', x: 0.66, y: 0.22, s: 30 },
-        { em: '🐙', x: 0.78, y: 0.55, s: 42 }, { em: '🐡', x: 0.42, y: 0.44, s: 30 },
-        { em: '🦀', x: 0.24, y: 0.82, s: 30 }, { em: '🐚', x: 0.58, y: 0.88, s: 26 },
-        { em: '🪸', x: 0.12, y: 0.66, s: 44 }, { em: '🐢', x: 0.86, y: 0.84, s: 34 },
-        { em: '⭐', x: 0.48, y: 0.72, s: 24 }
-      ]
-    },
-    {
-      name: '우주 여행', bg1: '#1b1b3a', bg2: '#06060f', ground: '#2a2a5a',
-      items: [
-        { em: '🚀', x: 0.30, y: 0.40, s: 44 }, { em: '🪐', x: 0.74, y: 0.26, s: 46 },
-        { em: '🌙', x: 0.16, y: 0.20, s: 32 }, { em: '👽', x: 0.62, y: 0.62, s: 34 },
-        { em: '🛸', x: 0.24, y: 0.74, s: 36 }, { em: '☄️', x: 0.84, y: 0.72, s: 30 },
-        { em: '🌍', x: 0.48, y: 0.86, s: 30 }, { em: '⭐', x: 0.46, y: 0.16, s: 22 },
-        { em: '✨', x: 0.90, y: 0.46, s: 22 }
-      ]
-    },
-    {
-      name: '케이크 파티', bg1: '#ffe0f0', bg2: '#ffb6d5', ground: '#f48fb1',
-      items: [
-        { em: '🎂', x: 0.50, y: 0.62, s: 58 }, { em: '🍰', x: 0.18, y: 0.70, s: 34 },
-        { em: '🎈', x: 0.80, y: 0.26, s: 34 }, { em: '🎁', x: 0.26, y: 0.34, s: 32 },
-        { em: '🍭', x: 0.66, y: 0.36, s: 28 }, { em: '🧁', x: 0.82, y: 0.70, s: 30 },
-        { em: '🎉', x: 0.12, y: 0.20, s: 26 }, { em: '🍓', x: 0.40, y: 0.24, s: 24 },
-        { em: '🕯️', x: 0.58, y: 0.88, s: 24 }
-      ]
-    },
-    {
-      name: '동네 놀이터', bg1: '#cfe9ff', bg2: '#a5d8ff', ground: '#9ccc65',
-      items: [
-        { em: '⚽', x: 0.30, y: 0.84, s: 30 }, { em: '🪁', x: 0.70, y: 0.24, s: 32 },
-        { em: '🛴', x: 0.20, y: 0.62, s: 34 }, { em: '🌳', x: 0.84, y: 0.58, s: 52 },
-        { em: '🏠', x: 0.50, y: 0.42, s: 54 }, { em: '🐕', x: 0.66, y: 0.84, s: 30 },
-        { em: '🎈', x: 0.14, y: 0.30, s: 26 }, { em: '🍦', x: 0.86, y: 0.82, s: 26 },
-        { em: '🚲', x: 0.40, y: 0.64, s: 32 }
-      ]
-    }
+  var DIFF_SCENES = [
+    { id: 'zoo', em: '🦁', name: '동물원 친구들', spots: [[.723,.105,.085],[.500,.295,.085],[.042,.855,.085],[.402,.905,.072],[.635,.255,.072],[.545,.565,.062],[.758,.850,.062]] },
+    { id: 'sea', em: '🐙', name: '바닷속 친구들', spots: [[.705,.420,.085],[.500,.170,.085],[.092,.450,.085],[.355,.500,.072],[.540,.820,.072],[.475,.945,.062],[.205,.615,.062]] },
+    { id: 'picnic', em: '🧺', name: '공원 소풍', spots: [[.672,.085,.085],[.500,.140,.085],[.870,.815,.085],[.235,.565,.072],[.520,.330,.072],[.042,.850,.062],[.135,.935,.062]] },
+    { id: 'farm', em: '🐮', name: '즐거운 농장', spots: [[.215,.365,.085],[.545,.150,.085],[.785,.905,.085],[.830,.570,.072],[.465,.735,.072],[.615,.285,.062],[.705,.945,.062]] },
+    { id: 'space', em: '🚀', name: '우주 여행', spots: [[.525,.305,.085],[.065,.550,.085],[.915,.160,.085],[.640,.775,.072],[.425,.720,.072],[.765,.555,.062],[.765,.725,.062]] },
+    { id: 'winter', em: '⛄', name: '겨울 마을', spots: [[.415,.570,.085],[.500,.135,.085],[.175,.855,.085],[.855,.505,.072],[.565,.885,.072],[.665,.825,.062],[.545,.548,.062]] }
+  ];
+  var DIFF_LEVELS = [
+    { id: 'easy', label: '😊 쉬움', count: 3 },
+    { id: 'normal', label: '🤔 보통', count: 5 },
+    { id: 'hard', label: '🔥 어려움', count: 7 }
   ];
 
-  var dfStage = 0, dfDiffs = [], dfFound = 0, dfTotal = 3, dfHints = 0,
-    dfTid = null, dfEl = 0, dfScene = null, dfW = 0, dfH = 0, dfDone = false;
-  var dfPlaying = false;
+  var dfSceneIdx = 0, dfLevel = 'easy', dfFoundSet = [], dfHints = 0, dfWrong = 0,
+    dfTid = null, dfEl = 0, dfDone = false, dfPlaying = false, dfLoading = false;
 
-  /* ── 💾 이어하기 ── */
+  function dfScene() { return DIFF_SCENES[dfSceneIdx]; }
+  function dfTotal() {
+    for (var i = 0; i < DIFF_LEVELS.length; i++) if (DIFF_LEVELS[i].id === dfLevel) return DIFF_LEVELS[i].count;
+    return 3;
+  }
+  function dfLevelLabel() {
+    for (var i = 0; i < DIFF_LEVELS.length; i++) if (DIFF_LEVELS[i].id === dfLevel) return DIFF_LEVELS[i].label;
+    return '';
+  }
+
+  /* ── 💾 이어하기 (v2: 장면·난이도·찾은 번호. 예전 이모지판 저장본은 버린다) ── */
   function persistDiff() {
-    if (!dfPlaying || dfDone || dfFound === 0) return;
+    if (!dfPlaying || dfDone || !dfFoundSet.length) return;
     App.Resume.save('diff', {
-      stage: dfStage, diffs: dfDiffs, found: dfFound, hints: dfHints, el: dfEl
+      v: 2, scene: dfSceneIdx, level: dfLevel,
+      found: dfFoundSet.slice(), hints: dfHints, wrong: dfWrong, el: dfEl
     });
   }
   function savedDiff() {
     var d = App.Resume.get('diff');
-    if (!d || !Array.isArray(d.diffs) || !(d.found > 0) || d.found >= 3) return null;
+    if (!d) return null;
+    if (d.v !== 2 || !Array.isArray(d.found) || !d.found.length) {
+      App.Resume.clear('diff'); /* 예전 틀린그림찾기 저장본 마이그레이션: 새 그림으로 시작 */
+      return null;
+    }
+    var total = 3;
+    DIFF_LEVELS.forEach(function (l) { if (l.id === d.level) total = l.count; });
+    if (d.found.length >= total) { App.Resume.clear('diff'); return null; }
     return d;
   }
-  function dfMark(d) {
-    var layer = $id('df-dots-layer');
-    var mark = document.createElement('div');
-    mark.className = 'diff-dot';
-    mark.style.width = '30px'; mark.style.height = '30px';
-    mark.style.left = 'calc(' + (d.x * 100) + '% - 15px)';
-    mark.style.top = 'calc(' + (d.y * 100) + '% - 15px)';
-    mark.style.borderColor = '#FFD93D';
-    mark.style.background = 'rgba(255,217,61,.25)';
-    layer.appendChild(mark);
-  }
-
   function dfClear() { clearInterval(dfTid); dfTid = null; }
 
-  function buildStageRow() {
+  function loadSceneImg(id, cb) {
+    if (window.DIFF_IMG && window.DIFF_IMG[id]) { cb(true); return; }
+    var s = document.createElement('script');
+    s.src = 'js/diff-img-' + id + '.js';
+    s.onload = function () { cb(!!(window.DIFF_IMG && window.DIFF_IMG[id])); };
+    s.onerror = function () { cb(false); };
+    document.head.appendChild(s);
+  }
+
+  function buildDiffRows() {
     var row = $id('df-stages');
-    if (!row) return;
-    row.innerHTML = '';
-    DIFF_STAGES.forEach(function (st, i) {
-      var b = document.createElement('button');
-      b.className = 'diff-stage-btn' + (i === dfStage ? ' active' : '');
-      b.textContent = st.name;
-      b.onclick = function () {
-        if (dfPlaying && dfFound > 0 && i !== dfStage) {
-          App.Resume.confirmNew({
-            emoji: '🔍', summary: '지금 그림에서 찾은 ' + dfFound + '개가 사라지고 새 그림으로 가요.',
-            onConfirm: function () { dfStage = i; newScene(); }
-          });
-        } else { dfStage = i; newScene(); }
-      };
-      row.appendChild(b);
+    if (row) {
+      row.innerHTML = '';
+      var cleared = App.SD.diffCleared || {};
+      DIFF_SCENES.forEach(function (sc, i) {
+        var b = document.createElement('button');
+        b.className = 'diff-stage-btn' + (i === dfSceneIdx ? ' active' : '');
+        var done = cleared[sc.id + '_easy'] || cleared[sc.id + '_normal'] || cleared[sc.id + '_hard'];
+        b.textContent = sc.em + ' ' + sc.name + (done ? ' ⭐' : '');
+        b.onclick = function () { dfPick(i, dfLevel); };
+        row.appendChild(b);
+      });
+    }
+    var lrow = $id('df-levels');
+    if (lrow) {
+      lrow.innerHTML = '';
+      DIFF_LEVELS.forEach(function (l) {
+        var b = document.createElement('button');
+        b.className = 'diff-level-btn' + (l.id === dfLevel ? ' active' : '');
+        b.innerHTML = l.label + '<small>' + l.count + '개 찾기</small>';
+        b.onclick = function () { dfPick(dfSceneIdx, l.id); };
+        lrow.appendChild(b);
+      });
+    }
+  }
+
+  function dfPick(sceneIdx, level) {
+    if (dfPlaying && dfFoundSet.length && !dfDone && (sceneIdx !== dfSceneIdx || level !== dfLevel)) {
+      App.Resume.confirmNew({
+        emoji: '🔍',
+        summary: '지금 그림에서 찾은 ' + dfFoundSet.length + '개가 사라지고 새 그림으로 가요.',
+        onConfirm: function () {
+          dfSceneIdx = sceneIdx; dfLevel = level;
+          App.SD.diffLevel = level; App.writeSave();
+          newScene();
+        }
+      });
+      return;
+    }
+    dfSceneIdx = sceneIdx; dfLevel = level;
+    App.SD.diffLevel = level; App.writeSave();
+    newScene();
+  }
+
+  function dfMark(spotIdx, cls) {
+    var s = dfScene().spots[spotIdx];
+    ['df-marks-a', 'df-marks-b'].forEach(function (layerId) {
+      var layer = $id(layerId);
+      if (!layer) return;
+      var mark = document.createElement('div');
+      mark.className = cls || 'diff-mark';
+      var size = Math.max(13, s[2] * 2 * 100);
+      mark.style.width = size + '%';
+      mark.style.paddingTop = size + '%';
+      mark.style.left = 'calc(' + (s[0] * 100) + '% - ' + (size / 2) + '%)';
+      mark.style.top = 'calc(' + (s[1] * 100) + '% - ' + (size / 2 * 0.666) + '%)';
+      layer.appendChild(mark);
+      if (cls === 'diff-ring2') setTimeout(function () { mark.remove(); }, 2100);
     });
   }
 
   function newScene(restore) {
     if (!restore) App.Resume.clear('diff');
-    buildStageRow();
+    if (restore) {
+      dfSceneIdx = Math.min(DIFF_SCENES.length - 1, Math.max(0, restore.scene || 0));
+      dfLevel = restore.level || 'easy';
+    } else if (App.SD.diffLevel) {
+      dfLevel = App.SD.diffLevel;
+    }
+    buildDiffRows();
     dfClear();
     dfDone = false;
     dfPlaying = true;
-    dfScene = DIFF_STAGES[dfStage];
-    dfTotal = 3;
     dfHints = restore ? (restore.hints || 0) : 0;
+    dfWrong = restore ? (restore.wrong || 0) : 0;
     dfEl = restore ? (restore.el || 0) : 0;
+    dfFoundSet = restore ? (restore.found || []).slice() : [];
+    var total = dfTotal();
     setText('df-tm', String(dfEl));
     setText('df-hints', String(dfHints));
-    dfTid = setInterval(function () { dfEl++; setText('df-tm', String(dfEl)); }, 1000);
-
-    var vw = Math.min(window.innerWidth, 440);
-    dfW = Math.floor((vw - 32 - 10) / 2);
-    dfH = Math.floor(Math.min(dfW * 1.5, window.innerHeight * 0.5));
-    var lc = $id('df-left'), rc = $id('df-right');
-    lc.width = dfW; lc.height = dfH;
-    rc.width = dfW; rc.height = dfH;
-
-    if (restore) {
-      dfDiffs = restore.diffs.map(function (d) {
-        return { idx: d.idx, type: d.type, x: d.x, y: d.y, found: !!d.found };
-      });
-    } else {
-      var idx = [];
-      for (var i = 0; i < dfScene.items.length; i++) idx.push(i);
-      idx = Util.shuffle(idx).slice(0, dfTotal);
-      dfDiffs = idx.map(function (k) {
-        var kind = Math.random();
-        return {
-          idx: k,
-          type: kind < 0.45 ? 'hide' : kind < 0.8 ? 'size' : 'shift',
-          x: dfScene.items[k].x,
-          y: dfScene.items[k].y,
-          found: false
-        };
-      });
-    }
-
-    dfFound = restore ? (restore.found || 0) : 0;
-    setText('df-found', String(dfFound));
-    setText('df-total', String(dfTotal));
-    setText('df-guide', restore
-      ? '💾 이어서 해요! ' + (dfTotal - dfFound) + '개 남았어요!'
-      : '👆 오른쪽 그림에서 다른 곳을 탭!');
+    setText('df-found', String(dfFoundSet.length));
+    setText('df-total', String(total));
+    var nextBtn = $id('df-next');
+    if (nextBtn) nextBtn.style.display = 'none';
     var dots = $id('df-found-dots');
     dots.innerHTML = '';
-    for (var j = 0; j < dfTotal; j++) {
+    for (var j = 0; j < total; j++) {
       var d = document.createElement('div');
-      d.className = 'diff-found-dot';
-      d.id = 'df-dot-' + j;
+      d.className = 'diff-found-dot' + (j < dfFoundSet.length ? ' found' : '');
       dots.appendChild(d);
     }
-    $id('df-dots-layer').innerHTML = '';
-    if (restore) {
-      for (var m = 0; m < dfFound; m++) {
-        var dotEl = $id('df-dot-' + m);
-        if (dotEl) dotEl.classList.add('found');
-      }
-      dfDiffs.forEach(function (d) { if (d.found) dfMark(d); });
-    }
+    $id('df-marks-a').innerHTML = '';
+    $id('df-marks-b').innerHTML = '';
+    dfFoundSet.forEach(function (idx) { dfMark(idx); });
+    setText('df-guide', '🖼️ 그림을 불러오고 있어요…');
+    dfTid = setInterval(function () { dfEl++; setText('df-tm', String(dfEl)); }, 1000);
 
-    drawScene(lc, 'left');
-    drawScene(rc, 'right');
-    rc.onclick = function (e) { dfTap(e, rc); };
-  }
-
-  function drawScene(canvas, side) {
-    var ctx = canvas.getContext('2d');
-    var w = canvas.width, h = canvas.height;
-    var g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, dfScene.bg1);
-    g.addColorStop(1, dfScene.bg2);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    // 바닥
-    ctx.fillStyle = dfScene.ground;
-    ctx.beginPath();
-    ctx.ellipse(w / 2, h + h * 0.05, w * 0.8, h * 0.22, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    dfScene.items.forEach(function (item, i) {
-      var size = item.s;
-      var visible = true;
-      var ox = 0, oy = 0;
-      if (side === 'right') {
-        for (var k = 0; k < dfDiffs.length; k++) {
-          var d = dfDiffs[k];
-          if (d.idx !== i) continue;
-          if (d.type === 'hide') visible = false;
-          else if (d.type === 'size') size = Math.round(size * 0.55);
-          else { ox = w * 0.06; oy = h * 0.04; }
-        }
-      }
-      if (!visible) return;
-      ctx.font = size + 'px serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(item.em, item.x * w + ox, item.y * h + oy);
+    var scene = dfScene(), level = dfLevel;
+    dfLoading = true;
+    loadSceneImg(scene.id, function (ok) {
+      if (dfScene().id !== scene.id || dfLevel !== level) return;
+      dfLoading = false;
+      if (!ok) { setText('df-guide', '😢 그림을 불러오지 못했어요. 다른 그림을 골라봐요.'); return; }
+      var img = window.DIFF_IMG[scene.id];
+      $id('df-img-a').src = img.a;
+      $id('df-img-b').src = img[level];
+      setText('df-guide', restore
+        ? '💾 이어서 해요! ' + (total - dfFoundSet.length) + '개 남았어요!'
+        : '👆 위아래 그림에서 다른 곳을 콕 눌러요! (' + total + '개)');
     });
   }
 
-  function dfTap(e, canvas) {
-    if (dfDone) return;
-    var rect = canvas.getBoundingClientRect();
+  function dfTap(e, wrap) {
+    if (dfDone || dfLoading || !dfPlaying) return;
+    var rect = wrap.getBoundingClientRect();
     var sx = (e.clientX - rect.left) / rect.width;
     var sy = (e.clientY - rect.top) / rect.height;
-    var hit = null, minD = 999;
-    dfDiffs.forEach(function (d, i) {
-      if (d.found) return;
-      var dx = d.x - sx, dy = d.y - sy;
+    var total = dfTotal();
+    var hit = -1, minD = 999;
+    for (var i = 0; i < total; i++) {
+      if (dfFoundSet.indexOf(i) >= 0) continue;
+      var s = dfScene().spots[i];
+      var dx = (s[0] - sx), dy = (s[1] - sy) * 0.666;
       var dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < 0.16 && dist < minD) { minD = dist; hit = { d: d, i: i }; }
-    });
-    if (hit) {
-      hit.d.found = true;
-      dfFound++;
-      setText('df-found', String(dfFound));
-      var dot = $id('df-dot-' + (dfFound - 1));
-      if (dot) dot.classList.add('found');
-      Util.beep('ok');
-      dfMark(hit.d);
+      if (dist < s[2] + 0.018 && dist < minD) { minD = dist; hit = i; }
+    }
+    if (hit >= 0) {
+      dfFoundSet.push(hit);
+      setText('df-found', String(dfFoundSet.length));
+      var dotEls = $id('df-found-dots').children;
+      if (dotEls[dfFoundSet.length - 1]) dotEls[dfFoundSet.length - 1].classList.add('found');
+      Util.beep('combo');
+      dfMark(hit);
       persistDiff();
-      if (dfFound >= dfTotal) diffWin();
-      else setText('df-guide', '👍 찾았어요! ' + (dfTotal - dfFound) + '개 남았어요!');
+      if (dfFoundSet.length >= total) diffWin();
+      else setText('df-guide', '👍 찾았어요! ' + (total - dfFoundSet.length) + '개 남았어요!');
     } else {
+      dfWrong++;
       Util.beep('ng');
-      setText('df-guide', '❌ 여기가 아니에요. 다시 찾아볼까요?');
+      setText('df-guide', '❌ 여기가 아니에요. 천천히 다시 찾아볼까요?');
+      var x = document.createElement('div');
+      x.className = 'diff-wrong-x';
+      x.textContent = '✕';
+      x.style.left = (sx * 100) + '%';
+      x.style.top = (sy * 100) + '%';
+      wrap.appendChild(x);
+      setTimeout(function () { x.remove(); }, 750);
       var panels = $id('df-panels');
       panels.classList.remove('shake');
       void panels.offsetWidth;
       panels.classList.add('shake');
-      setTimeout(function () {
-        if (!dfDone) setText('df-guide', '👆 오른쪽 그림에서 다른 곳을 탭!');
-      }, 800);
+      persistDiff();
     }
   }
 
@@ -641,34 +658,40 @@
     dfPlaying = false;
     App.Resume.clear('diff');
     dfClear();
-    setText('df-guide', '🎉 모두 찾았어요! ' + dfEl + '초!');
+    var stars = (dfWrong <= 1 && dfHints <= 1) ? 3 : (dfWrong <= 4 && dfHints <= 3) ? 2 : 1;
+    setText('df-guide', '🎉 모두 찾았어요! ' + Util.stars(stars) + ' ' + dfEl + '초!');
+    if (!App.SD.diffCleared) App.SD.diffCleared = {};
+    App.SD.diffCleared[dfScene().id + '_' + dfLevel] = stars;
     App.SD.diffDone = (App.SD.diffDone || 0) + 1;
     App.writeSave();
     App.checkAch();
     if (window.Mission) window.Mission.add('diff');
     Util.doConfetti();
     Util.beep('win');
+    buildDiffRows();
+    var nextBtn = $id('df-next');
+    if (nextBtn) nextBtn.style.display = '';
     setTimeout(function () {
-      App.earnReward('🔍', dfScene.name + ' 완료! ' + dfEl + '초 매의 눈! 👁️');
+      App.earnReward('🔍', dfScene().name + ' ' + dfLevelLabel() + ' 완료! ' + Util.stars(stars) + ' 매의 눈! 👁️');
     }, 400);
   }
 
   function diffHint() {
-    if (dfDone) return;
-    var rest = dfDiffs.filter(function (d) { return !d.found; });
+    if (dfDone || dfLoading) return;
+    var total = dfTotal(), rest = [];
+    for (var i = 0; i < total; i++) if (dfFoundSet.indexOf(i) < 0) rest.push(i);
     if (!rest.length) return;
     var h = rest[Math.floor(Math.random() * rest.length)];
     dfHints++;
     setText('df-hints', String(dfHints));
     persistDiff();
-    var layer = $id('df-dots-layer');
-    var ring = document.createElement('div');
-    ring.className = 'diff-ring';
-    ring.style.width = '46px'; ring.style.height = '46px';
-    ring.style.left = 'calc(' + (h.x * 100) + '% - 23px)';
-    ring.style.top = 'calc(' + (h.y * 100) + '% - 23px)';
-    layer.appendChild(ring);
-    setTimeout(function () { ring.remove(); }, 2000);
+    dfMark(h, 'diff-ring2');
+    setText('df-guide', '💡 반짝이는 곳을 잘 봐요!');
+  }
+
+  function diffNext() {
+    dfSceneIdx = (dfSceneIdx + 1) % DIFF_SCENES.length;
+    newScene();
   }
 
   /* ══════════════════ 🌀 미로 탈출 ══════════════════ */
@@ -676,7 +699,8 @@
   var MZ_SIZES = [9, 13, 17];
   var mzLevel = 0, mzSize = 9, mzGrid = [], mzCv = null, mzCtx = null, mzCell = 0,
     mzPlayer = { x: 1.5, y: 1.5 }, mzGoal = { x: 1, y: 1 }, mzTid = null, mzEl = 0,
-    mzDone = false, mzTarget = null, mzRaf = null, mzTrail = [], mzLastCell = '';
+    mzDone = false, mzTarget = null, mzRaf = null, mzTrail = [], mzLastCell = '',
+    mzStars = [], mzDir = 1, mzT = 0;
   var mzPlaying = false;
 
   /* ── 💾 이어하기 ── */
@@ -686,7 +710,7 @@
       level: mzLevel, size: mzSize,
       grid: mzGrid.map(function (row) { return row.join(''); }),
       player: { x: Math.round(mzPlayer.x * 100) / 100, y: Math.round(mzPlayer.y * 100) / 100 },
-      trail: mzTrail, el: mzEl
+      trail: mzTrail, el: mzEl, stars: mzStars
     });
   }
   function savedMaze() {
@@ -760,6 +784,20 @@
       mzPlayer = { x: 1.5, y: 1.5 };
     }
     mzGoal = { x: mzSize - 1.5, y: mzSize - 1.5 };
+    if (restore && Array.isArray(restore.stars)) {
+      mzStars = restore.stars;
+    } else {
+      /* 길 곳곳에 별 3개 숨기기 */
+      mzStars = [];
+      var openCells = [];
+      for (var sy = 1; sy < mzSize - 1; sy++) for (var sx = 1; sx < mzSize - 1; sx++) {
+        if (mzGrid[sy][sx] === 1 && Math.abs(sx - 1) + Math.abs(sy - 1) > 4 &&
+            Math.abs(sx - (mzSize - 2)) + Math.abs(sy - (mzSize - 2)) > 2) openCells.push({ x: sx, y: sy });
+      }
+      Util.shuffle(openCells).slice(0, 3).forEach(function (c) {
+        mzStars.push({ x: c.x + 0.5, y: c.y + 0.5, got: false });
+      });
+    }
     markTrail();
 
     mzEl = restore ? (restore.el || 0) : 0;
@@ -812,37 +850,66 @@
 
   function drawMaze() {
     if (!mzCtx) return;
-    var s = mzCell;
-    mzCtx.clearRect(0, 0, mzCv.width, mzCv.height);
+    var s = mzCell, ctx = mzCtx;
+    /* 길 바닥 */
+    var g = ctx.createLinearGradient(0, 0, 0, mzCv.height);
+    g.addColorStop(0, '#fff8e1'); g.addColorStop(1, '#ffecb3');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, mzCv.width, mzCv.height);
+    /* 울타리(벽) — 둥근 덤불 */
     for (var y = 0; y < mzSize; y++) {
       for (var x = 0; x < mzSize; x++) {
-        if (mzGrid[y][x] === 1) {
-          mzCtx.fillStyle = '#e9fbe9';
-          mzCtx.fillRect(x * s, y * s, s, s);
-        } else {
-          mzCtx.fillStyle = '#1b4332';
-          mzCtx.fillRect(x * s, y * s, s, s);
-        }
+        if (mzGrid[y][x] !== 0) continue;
+        ctx.fillStyle = '#2d6a4f';
+        ctx.beginPath();
+        var r = Math.min(9, s * 0.32);
+        var bx = x * s, by = y * s;
+        ctx.moveTo(bx + r, by);
+        ctx.arcTo(bx + s, by, bx + s, by + s, r);
+        ctx.arcTo(bx + s, by + s, bx, by + s, r);
+        ctx.arcTo(bx, by + s, bx, by, r);
+        ctx.arcTo(bx, by, bx + s, by, r);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(116,198,157,.8)';
+        ctx.beginPath();
+        ctx.arc(bx + s * 0.32, by + s * 0.30, Math.max(2, s * 0.13), 0, 7);
+        ctx.arc(bx + s * 0.68, by + s * 0.24, Math.max(1.6, s * 0.10), 0, 7);
+        ctx.fill();
       }
     }
-    // 발자국
-    mzCtx.fillStyle = 'rgba(120,200,140,.55)';
+    /* 발자국 */
+    ctx.fillStyle = 'rgba(230,126,34,.5)';
     mzTrail.forEach(function (c) {
-      mzCtx.beginPath();
-      mzCtx.arc(c.x * s + s / 2, c.y * s + s / 2, Math.max(1.6, s * 0.09), 0, Math.PI * 2);
-      mzCtx.fill();
+      ctx.beginPath();
+      ctx.arc(c.x * s + s / 2, c.y * s + s / 2, Math.max(2, s * 0.11), 0, 7);
+      ctx.fill();
     });
-    // 도착
-    var gx = mzGoal.x - 0.5, gy = mzGoal.y - 0.5;
-    mzCtx.fillStyle = '#FFF59D';
-    mzCtx.fillRect(gx * s + 1, gy * s + 1, s - 2, s - 2);
-    mzCtx.font = (s * 0.8) + 'px serif';
-    mzCtx.textAlign = 'center';
-    mzCtx.textBaseline = 'middle';
-    mzCtx.fillText('🏠', mzGoal.x * s, mzGoal.y * s);
-    // 플레이어
-    mzCtx.font = (s * 0.86) + 'px serif';
-    mzCtx.fillText('🐱', mzPlayer.x * s, mzPlayer.y * s);
+    /* 별 */
+    mzStars.forEach(function (st) {
+      if (st.got) return;
+      var tw = 1 + Math.sin(mzT * 5 + st.x * 3) * 0.14;
+      ctx.font = (s * 0.72 * tw) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⭐', st.x * s, st.y * s);
+    });
+    /* 도착 집 — 반짝이는 후광 */
+    var pulse = 0.55 + Math.sin(mzT * 4) * 0.2;
+    ctx.beginPath();
+    ctx.arc(mzGoal.x * s, mzGoal.y * s, s * (0.62 + pulse * 0.16), 0, 7);
+    ctx.fillStyle = 'rgba(255,217,61,' + (0.30 + pulse * 0.22) + ')';
+    ctx.fill();
+    ctx.font = (s * 0.92) + 'px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🏠', mzGoal.x * s, mzGoal.y * s);
+    /* 고양이 — 통통 튀며 이동 방향 보기 */
+    var bob = mzTarget ? Math.abs(Math.sin(mzT * 11)) * -s * 0.10 : Math.sin(mzT * 2.4) * s * 0.03;
+    ctx.save();
+    ctx.translate(mzPlayer.x * s, mzPlayer.y * s + bob);
+    if (mzDir < 0) ctx.scale(-1, 1);
+    ctx.font = (s * 0.95) + 'px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🐱', 0, 0);
+    ctx.restore();
   }
 
   function markTrail() {
@@ -856,6 +923,7 @@
 
   function loopMaze() {
     if (!mzCtx) return;
+    mzT += 0.016;
     if (!mzDone && mzTarget) {
       var dx = mzTarget.x - mzPlayer.x;
       var dy = mzTarget.y - mzPlayer.y;
@@ -864,14 +932,24 @@
         var step = Math.min(0.16, dist);
         var ux = dx / dist * step;
         var uy = dy / dist * step;
+        if (Math.abs(dx) > 0.05) mzDir = dx > 0 ? 1 : -1;
         // 벽에 닿으면 축별로 나눠서 미끄러진다
         if (canStand(mzPlayer.x + ux, mzPlayer.y)) mzPlayer.x += ux;
         if (canStand(mzPlayer.x, mzPlayer.y + uy)) mzPlayer.y += uy;
         markTrail();
-        drawMaze();
+        mzStars.forEach(function (st) {
+          if (!st.got && Math.hypot(mzPlayer.x - st.x, mzPlayer.y - st.y) < 0.55) {
+            st.got = true;
+            Util.beep('combo');
+            var got = mzStars.filter(function (x) { return x.got; }).length;
+            setText('maze-msg', '⭐ 별 ' + got + '/' + mzStars.length + '개 찾았어요!');
+            persistMaze();
+          }
+        });
         checkGoal();
       }
     }
+    drawMaze();
     mzRaf = requestAnimationFrame(loopMaze);
   }
 
@@ -893,7 +971,8 @@
     App.checkAch();
     if (window.Mission) window.Mission.add('maze');
     setText('maze-best', App.SD[key] + '초');
-    setText('maze-msg', '🎉 탈출 성공! ' + mzEl + '초!');
+    var starGot = mzStars.filter(function (x) { return x.got; }).length;
+    setText('maze-msg', '🎉 탈출 성공! ' + mzEl + '초 · ⭐ ' + starGot + '/' + mzStars.length);
     Util.doConfetti();
     Util.beep('win');
     drawMaze();
@@ -967,13 +1046,14 @@
     dfPlaying = false;
     var d = savedDiff();
     if (d) {
-      dfStage = d.stage || 0;
       newScene(d); /* 뒤에 저장된 그림을 보여 주되 선택 전에는 타이머를 멈춘다 */
       dfClear();
       dfPlaying = false;
+      var total = 3;
+      DIFF_LEVELS.forEach(function (l) { if (l.id === d.level) total = l.count; });
       App.Resume.ask({
         emoji: '🔍', title: '이어서 할까요?',
-        summary: '틀린그림찾기 · ' + DIFF_STAGES[dfStage].name + ' · 3개 중 ' + d.found + '개 찾았어요',
+        summary: '틀린그림찾기 · ' + DIFF_SCENES[dfSceneIdx].name + ' · ' + total + '개 중 ' + d.found.length + '개 찾았어요',
         onResume: function () {
           dfPlaying = true;
           dfTid = setInterval(function () { dfEl++; setText('df-tm', String(dfEl)); }, 1000);
@@ -983,9 +1063,9 @@
     } else newScene();
   }
   function diffRestart() {
-    if (dfPlaying && dfFound > 0) {
+    if (dfPlaying && dfFoundSet.length && !dfDone) {
       App.Resume.confirmNew({
-        emoji: '🔍', summary: '찾은 ' + dfFound + '개가 사라지고 새 그림으로 시작해요.',
+        emoji: '🔍', summary: '찾은 ' + dfFoundSet.length + '개가 사라지고 처음부터 찾아요.',
         onConfirm: function () { newScene(); }
       });
     } else newScene();
@@ -1026,8 +1106,8 @@
     _qa: function () { return { score: balSc, miss: balMiss, combo: balCombo, left: balTimeLeft, live: balBubbles.length }; }
   };
   window.DiffGame = {
-    newScene: newScene, hint: diffHint, restart: diffRestart,
-    _qa: function () { return { scene: dfScene ? dfScene.name : '', diffs: dfDiffs.map(function (d) { return { x: d.x, y: d.y, type: d.type, found: d.found }; }), found: dfFound, total: dfTotal, hints: dfHints, stage: dfStage }; }
+    newScene: newScene, hint: diffHint, restart: diffRestart, next: diffNext, tap: dfTap,
+    _qa: function () { return { scene: dfScene().id, level: dfLevel, found: dfFoundSet.slice(), total: dfTotal(), hints: dfHints, wrong: dfWrong, spots: dfScene().spots.slice(0, dfTotal()) }; }
   };
   window.Maze = {
     begin: mazeBegin, newMaze: newMaze, diffSel: mzStartScreen, restart: mzRestart,

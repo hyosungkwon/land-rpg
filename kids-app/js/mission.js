@@ -43,6 +43,13 @@
     { id: 'num2048', cat: 'play', em: '🔢', title: '숫자 합치기 256 만들기', need: 1, open: 'openNum2048' },
     { id: 'simon', cat: 'play', em: '🌈', title: '순서 기억하기 4단계 가기', need: 1, open: 'openSimon' },
     { id: 'pattern', cat: 'play', em: '🔷', title: '패턴 완성하기 1판 하기', need: 1, open: 'openPattern' },
+    { id: 'bubble', cat: 'play', em: '🫧', title: '거품 몬스터 200점 넘기기', need: 1, open: 'openBubble' },
+    { id: 'stairs', cat: 'play', em: '🪜', title: '계단 오르기 20층 가기', need: 1, open: 'openStairs' },
+    { id: 'brick', cat: 'play', em: '🧱', title: '벽돌깨기 200점 넘기기', need: 1, open: 'openBrick' },
+    { id: 'snake', cat: 'play', em: '🐍', title: '지렁이 게임 50점 넘기기', need: 1, open: 'openSnake' },
+    { id: 'catch', cat: 'play', em: '🧺', title: '과일 받기 120점 넘기기', need: 1, open: 'openCatch' },
+    { id: 'jump', cat: 'play', em: '🦖', title: '점프 달리기 250m 가기', need: 1, open: 'openJump' },
+    { id: 'mole', cat: 'play', em: '🔨', title: '두더지 잡기 120점 넘기기', need: 1, open: 'openMole' },
     /* 교감 */
     { id: 'feed', cat: 'care', em: '🍎', title: '친구에게 간식 1번 주기', need: 1, open: 'feed' }
   ];

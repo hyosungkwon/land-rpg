@@ -1748,3 +1748,96 @@ body.resting{overflow:hidden;}
 .ms-rec-val{opacity:.92;}
 .ms-rec-unit{display:flex;justify-content:space-between;gap:8px;color:rgba(255,255,255,.92);font-size:.83rem;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px;flex-wrap:wrap;}
 .gc-record{background:linear-gradient(135deg,#283593,#5c6bc0);}
+
+/* ═══ 14단계: 틀린그림찾기 그림책 장면 · 심플 아케이드 · 게임 퀄리티업 ═══ */
+.gc-bubble{background:linear-gradient(135deg,#4fc3f7,#1565c0);}
+.gc-stairs{background:linear-gradient(135deg,#ffb74d,#e65100);}
+.gc-brick{background:linear-gradient(135deg,#ef5350,#b71c1c);}
+.gc-snake{background:linear-gradient(135deg,#66bb6a,#2e7d32);}
+.gc-catch{background:linear-gradient(135deg,#ff8a65,#d84315);}
+.gc-jump{background:linear-gradient(135deg,#aed581,#558b2f);}
+.gc-mole{background:linear-gradient(135deg,#a1887f,#4e342e);}
+
+/* 틀린그림찾기: 위아래 큰 그림 */
+.diff-stage-row{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:2px 2px 6px;scrollbar-width:none;}
+.diff-stage-row::-webkit-scrollbar{display:none;}
+.diff-stage-btn{flex:0 0 auto;font-size:.8rem;padding:8px 12px;border-radius:999px;}
+.diff-level-row{display:flex;gap:7px;justify-content:center;margin-bottom:6px;width:100%;max-width:400px;}
+.diff-level-btn{flex:1;font-family:'Jua',sans-serif;border:2px solid rgba(255,255,255,.35);
+  background:rgba(255,255,255,.14);border-radius:13px;padding:7px 4px;font-size:.92rem;color:#fff;cursor:pointer;}
+.diff-level-btn small{display:block;font-size:.62rem;color:rgba(255,255,255,.75);}
+.diff-level-btn.active{background:#fff;border-color:#fff;color:#880e4f;}
+.diff-level-btn.active small{color:#c2185b;}
+.diff-panels{flex-direction:column;align-items:center;gap:5px;}
+.diff-panel-wrap{position:relative;width:min(94vw,402px);cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.diff-img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:14px;
+  box-shadow:0 5px 18px rgba(0,0,0,.35);border:3px solid rgba(255,255,255,.55);background:#fff;}
+.diff-marks{position:absolute;inset:0;pointer-events:none;}
+.diff-mark{position:absolute;border:4px solid #FFD93D;border-radius:50%;
+  background:rgba(255,217,61,.20);box-shadow:0 0 0 2px rgba(230,57,70,.85),0 2px 10px rgba(0,0,0,.35);
+  animation:dotPulse .7s ease-in-out infinite alternate;pointer-events:none;}
+.diff-ring2{position:absolute;border:5px solid #FFD93D;border-radius:50%;
+  box-shadow:0 0 18px 6px rgba(255,217,61,.75);animation:hintRing .55s ease-in-out infinite alternate;pointer-events:none;}
+.diff-wrong-x{position:absolute;transform:translate(-50%,-50%);font-size:30px;font-weight:bold;
+  color:#ff1744;text-shadow:0 2px 6px rgba(255,255,255,.9);pointer-events:none;animation:diffX .75s ease forwards;z-index:3;}
+@keyframes diffX{0%{opacity:0;transform:translate(-50%,-50%) scale(.5);}25%{opacity:1;transform:translate(-50%,-50%) scale(1.25);}100%{opacity:0;transform:translate(-50%,-70%) scale(1);}}
+.diff-label{position:absolute;left:10px;bottom:9px;background:rgba(0,0,0,.5);color:#fff;
+  font-size:.72rem;padding:2px 10px;border-radius:999px;margin:0;pointer-events:none;}
+
+/* 아케이드 공용 셸 */
+#arcade{background:linear-gradient(160deg,#1a237e,#3949ab 55%,#5e35b1);align-items:center;padding-bottom:14px;}
+.arc-body{display:flex;flex-direction:column;align-items:center;padding:0 10px;flex:1;width:100%;max-width:440px;margin:0 auto;}
+.arc-infobar{display:flex;gap:8px;margin:6px 0 4px;flex-wrap:wrap;justify-content:center;}
+.arc-badge{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.22);
+  border-radius:11px;padding:4px 13px;font-size:.88rem;color:#fff;min-height:1.2em;}
+.arc-guide-row{display:flex;align-items:center;gap:7px;margin-bottom:6px;max-width:100%;}
+.arc-guide{font-size:.88rem;color:rgba(255,255,255,.92);text-align:center;}
+.arc-speak{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,.4);
+  background:rgba(255,255,255,.16);font-size:1rem;cursor:pointer;}
+.arc-stage{position:relative;width:min(94vw,400px);}
+#arc-cv{display:block;width:100%;aspect-ratio:360/440;border-radius:16px;background:#223;
+  box-shadow:0 8px 28px rgba(0,0,0,.4);border:3px solid rgba(255,255,255,.35);touch-action:none;}
+#arc-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;background:rgba(16,18,52,.72);border-radius:16px;padding:18px;text-align:center;z-index:5;}
+.arc-ov-em{font-size:56px;animation:float 2.6s ease-in-out infinite;}
+.arc-ov-title{font-family:'Jua',sans-serif;font-size:1.5rem;color:#FFD93D;}
+.arc-ov-desc{color:rgba(255,255,255,.92);font-size:.95rem;line-height:1.45;max-width:300px;}
+.arc-ov-best{color:#a5d6a7;font-size:.88rem;}
+.arc-big-btn{font-size:1.08rem;padding:13px 30px;min-width:210px;}
+.arc-diff-row{display:flex;gap:7px;}
+.arc-diff-btn{font-family:'Jua',sans-serif;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);
+  color:#fff;border-radius:12px;padding:9px 15px;font-size:.95rem;cursor:pointer;}
+.arc-diff-btn.active{background:#fff;color:#283593;border-color:#fff;}
+.arc-controls{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:10px;width:100%;max-width:400px;}
+.arc-ctl-btn{flex:1;min-width:64px;min-height:58px;font-family:'Jua',sans-serif;font-size:1.12rem;color:#fff;
+  background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.14));
+  border:2px solid rgba(255,255,255,.45);border-radius:16px;cursor:pointer;touch-action:none;
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
+.arc-ctl-btn.wide{flex:1.6;}
+.arc-ctl-btn.pressed{transform:scale(.94);background:rgba(255,217,61,.55);}
+
+/* 기억력 카드 퀄리티업 */
+.mem-guide{font-size:.9rem;color:rgba(255,255,255,.9);text-align:center;min-height:1.25em;margin-bottom:2px;}
+#mem-grid{position:relative;}
+.mem-back{background:radial-gradient(circle at 30% 30%,#ba68c8,#6a1b9a 70%);font-size:1.5rem;color:#FFD93D;}
+.mem-spark{position:absolute;pointer-events:none;font-size:16px;z-index:4;
+  animation:starFly .72s ease-out forwards;transform:translate(-50%,-50%);}
+
+/* 풍선 퀄리티업 */
+.bal-bubble{border-radius:50% 50% 50% 50%/56% 56% 44% 44%;animation:balWobble 1.6s ease-in-out infinite;}
+.bal-bubble::after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+  border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid rgba(0,0,0,.28);}
+@keyframes balWobble{0%,100%{transform:rotate(-3.5deg);}50%{transform:rotate(3.5deg) translateX(2px);}}
+.bal-pop{animation:balPop .22s ease forwards!important;}
+.bal-ring{position:absolute;border:4px solid rgba(255,255,255,.95);border-radius:50%;
+  pointer-events:none;transform:translate(-50%,50%);animation:balRing .46s ease-out forwards;z-index:6;}
+@keyframes balRing{from{opacity:1;scale:.45;}to{opacity:0;scale:1.55;}}
+
+/* 퍼즐 퀄리티업 */
+#p-board{position:relative;}
+.pcell{position:relative;}
+.p-ghost{position:absolute;inset:0;width:100%;height:100%;opacity:.22;pointer-events:none;}
+.pcell.filled .p-ghost{display:none;}
+.pcell.p-pop{animation:cpop .4s ease;}
+.p-spark{position:absolute;pointer-events:none;font-size:16px;z-index:4;
+  animation:starFly .72s ease-out forwards;transform:translate(-50%,-50%);}
