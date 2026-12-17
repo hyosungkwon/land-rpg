@@ -43,23 +43,103 @@
     }
   }
 
-  /* ══════════════════ 🃏 기억력 카드 ══════════════════ */
+  /* ══════════════════ 🃏 기억력 카드 ══════════════════
+     테마 6종(동물·과일·탈것·바다·음식·악기) × 그림 16장. 카드 그림은 생성 일러스트
+     스프라이트(js/img-memory-<테마>.js, 4×4)를 테마 선택 시에만 lazy 로드하고,
+     불러오지 못하면 이모지로 대신해 게임이 멈추지 않는다.
+     카드는 그림 번호(0~15)로 저장한다. 예전 이모지 저장본은 이어하기에서 번호로 바꿔 준다.
+     테마 순서 앞 3개(동물·과일·탈것)는 예전과 같게 둬 SD.memTheme·이어하기가 그대로 맞는다. */
 
   var MEM_THEMES = [
-    { id: 'animal', name: '동물', list: ['🐱', '🐶', '🐸', '🦊', '🐼', '🦁', '🐮', '🐧', '🦋', '🐠', '🦔', '🐢', '🦉', '🐙', '🦀', '🐰'] },
-    { id: 'fruit', name: '과일', list: ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉', '🍋', '🍑', '🥝', '🍒', '🍐', '🥭', '🍍', '🫐', '🍈', '🥥'] },
-    { id: 'car', name: '탈것', list: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁', '🚒', '🚑', '🚕', '🚚', '🚓', '⛵', '🛴', '🚜'] }
+    { id: 'animal', icon: '🦁', name: '동물',
+      names: ['고양이', '강아지', '토끼', '여우', '판다', '사자', '코끼리', '기린', '돼지', '소', '말', '양', '원숭이', '곰', '다람쥐', '고슴도치'],
+      emojis: ['🐱', '🐶', '🐰', '🦊', '🐼', '🦁', '🐘', '🦒', '🐷', '🐮', '🐴', '🐑', '🐵', '🐻', '🐿️', '🦔'] },
+    { id: 'fruit', icon: '🍎', name: '과일',
+      names: ['사과', '바나나', '포도', '딸기', '오렌지', '수박', '레몬', '복숭아', '키위', '체리', '배', '망고', '파인애플', '블루베리', '멜론', '코코넛'],
+      emojis: ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉', '🍋', '🍑', '🥝', '🍒', '🍐', '🥭', '🍍', '🫐', '🍈', '🥥'] },
+    { id: 'car', icon: '🚗', name: '탈것',
+      names: ['자동차', '버스', '기차', '비행기', '배', '자전거', '로켓', '헬리콥터', '소방차', '구급차', '택시', '트럭', '경찰차', '요트', '킥보드', '트랙터'],
+      emojis: ['🚗', '🚌', '🚂', '✈️', '🚢', '🚲', '🚀', '🚁', '🚒', '🚑', '🚕', '🚚', '🚓', '⛵', '🛴', '🚜'] },
+    { id: 'sea', icon: '🐙', name: '바다',
+      names: ['문어', '게', '바다거북', '해파리', '불가사리', '고래', '돌고래', '상어', '펭귄', '열대어', '오징어', '조개', '해마', '복어', '가오리', '새우'],
+      emojis: ['🐙', '🦀', '🐢', '🪼', '⭐', '🐳', '🐬', '🦈', '🐧', '🐠', '🦑', '🐚', '🪸', '🐡', '🔷', '🦐'] },
+    { id: 'food', icon: '🍰', name: '음식',
+      names: ['케이크', '아이스크림', '도넛', '피자', '햄버거', '김밥', '크루아상', '쿠키', '사탕', '핫도그', '팬케이크', '주스', '우유', '계란프라이', '치즈', '라면'],
+      emojis: ['🍰', '🍦', '🍩', '🍕', '🍔', '🍙', '🥐', '🍪', '🍭', '🌭', '🥞', '🧃', '🥛', '🍳', '🧀', '🍜'] },
+    { id: 'music', icon: '🎵', name: '악기',
+      names: ['피아노', '기타', '바이올린', '트럼펫', '드럼', '플루트', '하프', '색소폰', '실로폰', '탬버린', '마라카스', '아코디언', '하모니카', '종', '장구', '우쿨렐레'],
+      emojis: ['🎹', '🎸', '🎻', '🎺', '🥁', '🪈', '🪉', '🎷', '🎵', '🔴', '🪇', '🪗', '🎶', '🔔', '🪘', '🪕'] }
   ];
-  /* 도전 6×5=15쌍: 8~10살도 외울 맛이 나게. peek=처음 보여 주는 시간, flip=틀렸을 때 뒤집히기까지 */
+  /* 쉬움 6쌍·보통 8쌍·도전 15쌍. peek=처음 보여 주는 시간(카드가 많을수록 길게),
+     flip=틀린 카드가 보였다 뒤집히기까지(쉬움은 길게 외우고, 도전은 짧게) */
   var MEM_DIFFS = [
-    { cols: 4, rows: 3, label: '쉬움', age: '5~6살', peek: 2400, flip: 900 },
-    { cols: 4, rows: 4, label: '보통', age: '7살', peek: 1600, flip: 800 },
-    { cols: 6, rows: 5, label: '도전', age: '8~10살', peek: 1300, flip: 600 }
+    { cols: 4, rows: 3, label: '쉬움', age: '5~6살', peek: 3200, flip: 1400 },
+    { cols: 4, rows: 4, label: '보통', age: '7살', peek: 2400, flip: 1100 },
+    { cols: 6, rows: 5, label: '도전', age: '8~10살', peek: 2000, flip: 800 }
   ];
 
   var memTheme = 0, memDiff = 1, memPairs = 8, memCards = [], memOpen = [], memMatched = 0,
     memTries = 0, memTid = null, memEl = 0, memLocked = false;
   var memMatchedIdx = [], memPlaying = false;
+  var memCombo = 0, memMaxCombo = 0, memScore = 0;
+  var memPeekTid = null, memFlipTid = null, memLoadSeq = 0;
+
+  /* 이 파일 전용 스타일(공통 style.css를 건드리지 않는다) */
+  function memInjectStyle() {
+    if (document.getElementById('mem-c-style')) return;
+    try {
+      var css = '.mem-card{touch-action:manipulation;-webkit-tap-highlight-color:transparent;}' +
+        '.mem-pic{position:absolute;inset:3px;border-radius:11px;background-repeat:no-repeat;background-size:400% 400%;}' +
+        '.mem-card.matched .mem-pic{box-shadow:inset 0 0 0 3px #43a047,inset 0 0 0 6px rgba(255,255,255,.65);}' +
+        '.mem-card.matched .mem-front::after{content:"✅";position:absolute;right:1px;top:1px;font-size:13px;z-index:2;text-shadow:0 1px 2px #fff;}' +
+        '@keyframes memPop{0%{transform:scale(1)}40%{transform:scale(1.15) rotate(-2deg)}100%{transform:scale(1)}}' +
+        '.mem-pop .mem-pic{animation:memPop .45s ease;}' +
+        '.mem-theme-btn{padding:8px 12px!important;font-size:.95rem;min-width:0;}' +
+        '.mem-theme-btn small{display:block;font-size:.62rem;opacity:.85;margin-top:1px;}' +
+        '#mem-combo.mem-combo-on{background:linear-gradient(135deg,#FF6B35,#f9a825);color:#fff;font-weight:700;}' +
+        '@keyframes memComboPulse{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}' +
+        '.mem-combo-pulse{animation:memComboPulse .4s ease;}';
+      var st = document.createElement('style');
+      st.id = 'mem-c-style';
+      st.textContent = css;
+      document.head.appendChild(st);
+    } catch (e) {}
+  }
+
+  function memThemeDef() { return MEM_THEMES[memTheme] || MEM_THEMES[0]; }
+  function memCardName(idx) { return memThemeDef().names[idx] || '그림'; }
+  function memStars(tries, pairs) {
+    if (tries <= Math.round(pairs * 1.5)) return 3;
+    if (tries <= Math.round(pairs * 2.2)) return 2;
+    return 1;
+  }
+  function memStarText(n) { return '⭐'.repeat(n || 0); }
+  /* 테마별 클리어 수(난이도 3개 중 몇 개 깼는지) */
+  function memThemeCleared(themeId) {
+    var cleared = App.SD.memCleared || {}, n = 0;
+    for (var d = 0; d < MEM_DIFFS.length; d++) if (cleared[themeId + '_' + d]) n++;
+    return n;
+  }
+
+  /* 테마 그림 lazy 로드 — 선택했을 때만 불러온다. 실패하면 cb(false)로 이모지 폴백 */
+  function loadMemImg(themeIdx, cb) {
+    var t = MEM_THEMES[themeIdx] || MEM_THEMES[0];
+    if (window.MEM_IMG && window.MEM_IMG[t.id]) { cb(true); return; }
+    var s = document.createElement('script');
+    s.src = 'js/img-memory-' + t.id + '.js';
+    s.onload = function () { cb(!!(window.MEM_IMG && window.MEM_IMG[t.id])); };
+    s.onerror = function () { cb(false); };
+    document.head.appendChild(s);
+  }
+  /* 그림이 준비된 뒤에 판을 깐다. 로딩 중 화면을 나가거나 다른 판을 시작하면 버린다 */
+  function memStartWithImg(startFn) {
+    var seq = ++memLoadSeq;
+    setText('mem-guide', '🎨 그림을 불러와요…');
+    loadMemImg(memTheme, function () {
+      if (seq !== memLoadSeq) return;
+      startFn();
+    });
+  }
 
   /* ── 💾 이어하기 ── */
   function memProgress() { return memMatched > 0 || memTries >= 3; }
@@ -67,31 +147,62 @@
     if (!memPlaying || !memProgress()) return;
     App.Resume.save('memory', {
       theme: memTheme, diff: memDiff, cards: memCards, matchedIdx: memMatchedIdx,
-      matched: memMatched, tries: memTries, el: memEl
+      matched: memMatched, tries: memTries, el: memEl,
+      combo: memCombo, maxCombo: memMaxCombo, score: memScore
     });
   }
   function savedMemory() {
     var d = App.Resume.get('memory');
-    if (!d || !Array.isArray(d.cards) || !d.cards.length) return null;
+    if (!d || !Array.isArray(d.cards) || !d.cards.length || d.cards.length % 2) return null;
     if (!(d.matched > 0 || d.tries >= 3)) return null;
+    if (d.matched >= d.cards.length / 2) { App.Resume.clear('memory'); return null; }
+    /* 예전 저장본 값도 안전 범위로 맞춘다(openMemory 요약 표시 포함) */
+    d.theme = Math.min(MEM_THEMES.length - 1, Math.max(0, d.theme || 0));
+    d.diff = Math.min(MEM_DIFFS.length - 1, Math.max(0, d.diff || 0));
     return d;
   }
+  /* 예전 이모지 카드 저장본 → 그림 번호. 같은 이모지는 같은 번호가 되게 짝을 지킨다 */
+  function memNormalizeCards(cards, themeIdx) {
+    if (typeof cards[0] === 'number') {
+      return cards.map(function (n) { return Math.min(15, Math.max(0, n | 0)); });
+    }
+    var emojis = (MEM_THEMES[themeIdx] || MEM_THEMES[0]).emojis;
+    var map = {}, used = {}, next = 0;
+    return cards.map(function (em) {
+      if (map[em] === undefined) {
+        var idx = emojis.indexOf(em);
+        if (idx < 0 || used[idx]) {
+          while (used[next]) next++;
+          idx = next;
+        }
+        map[em] = idx; used[idx] = true;
+      }
+      return map[em];
+    });
+  }
 
-  function memClear() { clearInterval(memTid); memTid = null; }
+  function memClear() {
+    clearInterval(memTid); memTid = null;
+    clearTimeout(memPeekTid); memPeekTid = null;
+    clearTimeout(memFlipTid); memFlipTid = null;
+    memLocked = false; memOpen = [];
+  }
 
   function buildThemes() {
     var box = $id('mem-themes');
     if (!box) return;
     box.innerHTML = '';
     MEM_THEMES.forEach(function (t, i) {
+      var cleared = memThemeCleared(t.id);
       var b = document.createElement('button');
-      b.className = 'gbtn ' + (i === memTheme ? 'gp' : 'gb');
-      b.style.padding = '8px 16px';
-      b.textContent = (i === memTheme ? '✅ ' : '') + t.name;
+      b.className = 'gbtn mem-theme-btn ' + (i === memTheme ? 'gp' : 'gb');
+      b.innerHTML = (i === memTheme ? '✅ ' : '') + t.icon + ' ' + t.name + (cleared ? ' ⭐' : '') +
+        '<small>' + (cleared ? '클리어 ' + cleared + '/' + MEM_DIFFS.length : '그림 16장') + '</small>';
       b.onclick = function () {
         memTheme = i;
         App.SD.memTheme = i; App.writeSave();
         buildThemes();
+        loadMemImg(i, function () {}); /* 고른 테마 그림을 미리 받아 둔다 */
       };
       box.appendChild(b);
     });
@@ -99,17 +210,20 @@
 
   function memDiffSel() {
     injectFunStyle();
+    memInjectStyle();
+    memLoadSeq++; /* 불러오던 판이 뒤늦게 깔리지 않게 */
     $id('mem-diff-sel').style.display = 'flex';
     $id('mem-game').style.display = 'none';
     memClear();
     buildThemes();
+    loadMemImg(memTheme, function () {});
     var best = App.SD.memBest || {};
     var diffRow = $id('mem-diff-sel').querySelector('.mem-diff-row');
     paintDiffButtons(diffRow, MEM_DIFFS.map(function (d, i) {
       var pairs = Math.floor(d.cols * d.rows / 2);
       var em = ['😊', '🤔', '🔥'][i];
       return em + ' ' + d.label + '<small class="fun-age">' + d.age + '·' + pairs + '쌍' +
-        (best[i] ? '·최고 ' + best[i].tries + '회' : '') + '</small>';
+        (best[i] ? '·최고 ' + best[i].tries + '회' + memStarText(best[i].stars) : '') + '</small>';
     }), memDiff);
   }
 
@@ -125,15 +239,15 @@
     App.SD.memDiff = d; App.SD.memTheme = memTheme; App.writeSave();
     $id('mem-diff-sel').style.display = 'none';
     $id('mem-game').style.display = 'flex';
-    memBeginCur();
+    memStartWithImg(memBeginCur);
   }
   function memRestart() {
     if (memPlaying && memProgress()) {
       App.Resume.confirmNew({
         emoji: '🃏', summary: '지금 판(맞춘 쌍 ' + memMatched + '개)은 사라지고 처음부터 해요.',
-        onConfirm: function () { memBeginCur(); }
+        onConfirm: function () { memStartWithImg(memBeginCur); }
       });
-    } else memBeginCur();
+    } else memStartWithImg(memBeginCur);
   }
 
   function memBeginCur() {
@@ -142,27 +256,61 @@
     var cells = d.cols * d.rows;
     memPairs = Math.floor(cells / 2);
     memOpen = []; memMatched = 0; memMatchedIdx = []; memTries = 0; memEl = 0; memLocked = false;
-    var pool = Util.shuffle(MEM_THEMES[memTheme].list).slice(0, memPairs);
+    memCombo = 0; memMaxCombo = 0; memScore = 0;
+    var pool = Util.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]).slice(0, memPairs);
     memCards = Util.shuffle(pool.concat(pool));
     memBuildGrid();
   }
   function memRestore(d) {
-    memTheme = d.theme || 0; memDiff = d.diff || 0;
+    memTheme = Math.min(MEM_THEMES.length - 1, Math.max(0, d.theme || 0));
+    memDiff = Math.min(MEM_DIFFS.length - 1, Math.max(0, d.diff || 0));
     /* 예전 도전(5×4=10쌍) 저장본도 카드 수 기준으로 이어서 할 수 있게 */
     memPairs = Math.floor(d.cards.length / 2);
-    memCards = d.cards.slice();
+    memCards = memNormalizeCards(d.cards, memTheme);
     memMatchedIdx = (d.matchedIdx || []).slice();
     memMatched = d.matched || 0; memTries = d.tries || 0; memEl = d.el || 0;
+    memCombo = d.combo || 0; memMaxCombo = d.maxCombo || 0; memScore = d.score || 0;
     memOpen = []; memLocked = false;
     $id('mem-diff-sel').style.display = 'none';
     $id('mem-game').style.display = 'flex';
-    memBuildGrid();
+    memStartWithImg(memBuildGrid);
   }
+
+  /* 콤보·점수 배지는 공통 index.html을 건드리지 않고 정보줄에 끼워 넣는다 */
+  function memComboBadge() {
+    var el = $id('mem-combo');
+    if (el) return el;
+    var bar = document.querySelector('#mem-game .mem-infobar');
+    if (!bar) return null;
+    el = document.createElement('div');
+    el.className = 'mem-badge';
+    el.id = 'mem-combo';
+    bar.appendChild(el);
+    return el;
+  }
+  function memHud(pulse) {
+    setText('mem-tries', String(memTries));
+    setText('mem-matched', String(memMatched));
+    setText('mem-tm', String(memEl));
+    var badge = memComboBadge();
+    if (badge) {
+      badge.textContent = '🔥 ' + memCombo + '콤보 · ' + memScore + '점';
+      if (memCombo >= 2) badge.classList.add('mem-combo-on');
+      else badge.classList.remove('mem-combo-on');
+      if (pulse) {
+        badge.classList.remove('mem-combo-pulse');
+        void badge.offsetWidth;
+        badge.classList.add('mem-combo-pulse');
+      }
+    }
+  }
+
   function memBuildGrid() {
+    memInjectStyle();
     var d = MEM_DIFFS[memDiff];
     memClear();
     memPlaying = true;
-    setText('mem-tries', String(memTries)); setText('mem-matched', String(memMatched)); setText('mem-tm', String(memEl));
+    memHud(false);
     memTid = setInterval(function () { memEl++; setText('mem-tm', String(memEl)); }, 1000);
 
     var vw = Math.min(window.innerWidth, 440);
@@ -170,30 +318,49 @@
     var cardSz = Math.floor((vw - 34 - (d.cols - 1) * gap) / d.cols);
     cardSz = Math.max(40, Math.min(cardSz, 84));
 
+    var theme = memThemeDef();
+    var sprite = window.MEM_IMG && window.MEM_IMG[theme.id];
     var grid = $id('mem-grid');
     grid.style.gridTemplateColumns = 'repeat(' + d.cols + ',' + cardSz + 'px)';
     grid.style.gap = gap + 'px';
     grid.innerHTML = '';
-    memCards.forEach(function (em, i) {
+    memCards.forEach(function (picIdx, i) {
       var c = document.createElement('div');
       c.className = 'mem-card';
       c.dataset.i = String(i);
       c.style.width = cardSz + 'px';
       c.style.height = cardSz + 'px';
+      c.setAttribute('role', 'button');
+      c.setAttribute('aria-label', '기억력 카드');
+      var front;
+      if (sprite) {
+        var px = (picIdx % 4) / 3 * 100, py = Math.floor(picIdx / 4) / 3 * 100;
+        front = '<div class="mem-pic" style="background-image:url(&quot;' + sprite + '&quot;);' +
+          'background-position:' + px + '% ' + py + '%"></div>';
+      } else {
+        front = '<span style="font-size:' + Math.round(cardSz * 0.52) + 'px">' + theme.emojis[picIdx] + '</span>';
+      }
       c.innerHTML = '<div class="mem-inner"><div class="mem-face mem-back">⭐</div>' +
-        '<div class="mem-face mem-front" style="font-size:' + Math.round(cardSz * 0.52) + 'px">' + em + '</div></div>';
+        '<div class="mem-face mem-front">' + front + '</div></div>';
       if (memMatchedIdx.indexOf(i) >= 0) c.classList.add('matched', 'flipped');
       c.onclick = function () { memFlip(c, i); };
       grid.appendChild(c);
     });
-    /* 처음에 잠깐 보여 주는 미리보기 — 외울 시간을 준다 */
+    /* 처음에 잠깐 보여 주는 미리보기 — 외울 시간을 주고 남은 초를 알려 준다 */
     if (memMatched === 0 && memTries === 0) {
       memLocked = true;
-      setText('mem-guide', '👀 잘 외워요! 곧 뒤집혀요!');
       var cards = grid.querySelectorAll('.mem-card');
       cards.forEach(function (c) { c.classList.add('flipped'); });
       var peekMs = MEM_DIFFS[memDiff].peek;
-      setTimeout(function () {
+      var left = Math.ceil(peekMs / 1000);
+      setText('mem-guide', '👀 잘 외워요! ' + left);
+      var countTid = setInterval(function () {
+        left--;
+        if (left > 0) setText('mem-guide', '👀 잘 외워요! ' + left);
+        else clearInterval(countTid);
+      }, 1000);
+      memPeekTid = setTimeout(function () {
+        clearInterval(countTid);
         cards.forEach(function (c) { if (!c.classList.contains('matched')) c.classList.remove('flipped'); });
         memLocked = false;
         setText('mem-guide', '🃏 같은 그림 두 장을 찾아요!');
@@ -202,10 +369,11 @@
       setText('mem-guide', '🃏 같은 그림 두 장을 찾아요!');
     }
   }
-  function memBurst(card) {
+  function memBurst(card, count) {
     if (!card) return;
     var grid = $id('mem-grid');
-    for (var i = 0; i < 6; i++) {
+    var n = count || 6;
+    for (var i = 0; i < n; i++) {
       var sp = document.createElement('span');
       sp.className = 'mem-spark';
       sp.textContent = ['⭐', '✨', '💫'][i % 3];
@@ -214,7 +382,7 @@
         (card.offsetTop + card.offsetHeight / 2) + 'px;--dx:' + Math.cos(ang) * 36 + 'px;--dy:' +
         (Math.sin(ang) * 30 - 14) + 'px;';
       grid.appendChild(sp);
-      (function (n) { setTimeout(function () { n.remove(); }, 750); })(sp);
+      (function (node) { setTimeout(function () { node.remove(); }, 750); })(sp);
     }
   }
 
@@ -224,41 +392,58 @@
     card.classList.add('flipped');
     memOpen.push(idx);
     Util.beep('ok');
-    if (memOpen.length === 2) {
-      memTries++;
-      setText('mem-tries', String(memTries));
-      var a = memOpen[0], b = memOpen[1];
-      if (memCards[a] === memCards[b]) {
-        memMatched++;
-        setText('mem-matched', String(memMatched));
-        var ca = document.querySelector('.mem-card[data-i="' + a + '"]');
-        var cb = document.querySelector('.mem-card[data-i="' + b + '"]');
-        if (ca) ca.classList.add('matched');
-        if (cb) cb.classList.add('matched');
-        memBurst(ca); memBurst(cb);
-        setText('mem-guide', '🎉 짝을 찾았어요! ' + (memPairs - memMatched) + '쌍 남았어요!');
-        memMatchedIdx.push(a, b);
+    if (memOpen.length === 1) {
+      setText('mem-guide', '👀 ' + memCardName(memCards[idx]) + '! 짝을 찾아요!');
+      return;
+    }
+    memTries++;
+    var a = memOpen[0], b = memOpen[1];
+    if (memCards[a] === memCards[b]) {
+      memMatched++;
+      memCombo++;
+      if (memCombo > memMaxCombo) memMaxCombo = memCombo;
+      var gain = 100 + (memCombo - 1) * 50; /* 연속으로 맞출수록 보너스 점수 */
+      memScore += gain;
+      memHud(memCombo >= 2);
+      var ca = document.querySelector('.mem-card[data-i="' + a + '"]');
+      var cb = document.querySelector('.mem-card[data-i="' + b + '"]');
+      [ca, cb].forEach(function (el) {
+        if (!el) return;
+        el.classList.add('matched', 'mem-pop');
+        setTimeout(function () { el.classList.remove('mem-pop'); }, 500);
+      });
+      var sparks = Math.min(6 + memCombo * 2, 14);
+      memBurst(ca, sparks); memBurst(cb, sparks);
+      setText('mem-guide', memCombo >= 2
+        ? '🔥 ' + memCombo + '연속 콤보! ' + memCardName(memCards[a]) + ' 짝 +' + gain + '점!'
+        : '🎉 ' + memCardName(memCards[a]) + ' 짝을 찾았어요! ' + (memPairs - memMatched) + '쌍 남았어요!');
+      memMatchedIdx.push(a, b);
+      memOpen = [];
+      try {
+        var base = 660 + Math.min(memCombo, 8) * 70; /* 콤보가 쌓일수록 소리가 높아진다 */
+        Util.tone(base, 0, 0.12);
+        Util.tone(base + 220, 0.09, 0.16);
+      } catch (e) { Util.beep('combo'); }
+      persistMemory();
+      if (memMatched === memPairs) memWin();
+    } else {
+      memCombo = 0;
+      memHud(false);
+      memLocked = true;
+      persistMemory();
+      var wa = document.querySelector('.mem-card[data-i="' + a + '"]');
+      var wb = document.querySelector('.mem-card[data-i="' + b + '"]');
+      if (wa) wa.classList.add('shake');
+      if (wb) wb.classList.add('shake');
+      Util.beep('ng');
+      setText('mem-guide', '🤔 ' + memCardName(memCards[a]) + '와 ' + memCardName(memCards[b]) +
+        ', 다른 그림이에요. 위치를 기억해요!');
+      memFlipTid = setTimeout(function () {
+        if (wa) { wa.classList.remove('shake'); wa.classList.remove('flipped'); }
+        if (wb) { wb.classList.remove('shake'); wb.classList.remove('flipped'); }
         memOpen = [];
-        Util.beep('combo');
-        persistMemory();
-        if (memMatched === memPairs) memWin();
-      } else {
-        memLocked = true;
-        persistMemory();
-        var wa = document.querySelector('.mem-card[data-i="' + a + '"]');
-        var wb = document.querySelector('.mem-card[data-i="' + b + '"]');
-        if (wa) wa.classList.add('shake');
-        if (wb) wb.classList.add('shake');
-        setText('mem-guide', '🤔 다른 그림이에요. 위치를 기억해요!');
-        setTimeout(function () {
-          if (wa) wa.classList.remove('shake');
-          if (wb) wb.classList.remove('shake');
-          if (wa) wa.classList.remove('flipped');
-          if (wb) wb.classList.remove('flipped');
-          memOpen = [];
-          memLocked = false;
-        }, MEM_DIFFS[memDiff].flip);
-      }
+        memLocked = false;
+      }, MEM_DIFFS[memDiff].flip);
     }
   }
 
@@ -267,17 +452,35 @@
     memPlaying = false;
     App.Resume.clear('memory');
     App.SD.memDone = (App.SD.memDone || 0) + 1;
+    var stars = memStars(memTries, memPairs);
     if (!App.SD.memBest) App.SD.memBest = {};
     var prevBest = App.SD.memBest[memDiff];
     var isBest = !prevBest || memTries < prevBest.tries ||
       (memTries === prevBest.tries && memEl < prevBest.el);
-    if (isBest) App.SD.memBest[memDiff] = { tries: memTries, el: memEl };
+    if (isBest) {
+      App.SD.memBest[memDiff] = {
+        tries: memTries, el: memEl,
+        stars: Math.max(stars, (prevBest && prevBest.stars) || 0)
+      };
+    } else if (stars > (prevBest.stars || 0)) {
+      prevBest.stars = stars;
+    }
+    if (!App.SD.memCleared) App.SD.memCleared = {};
+    var clearKey = memThemeDef().id + '_' + memDiff;
+    App.SD.memCleared[clearKey] = Math.max(stars, App.SD.memCleared[clearKey] || 0);
+    if (memMaxCombo > (App.SD.memBestCombo || 0)) App.SD.memBestCombo = memMaxCombo;
     App.writeSave();
     App.checkAch();
     if (window.Mission) window.Mission.add('memory');
+    setText('mem-guide', '🏆 다 찾았어요! ' + memStarText(stars));
+    var done = document.querySelectorAll('.mem-card.matched');
+    for (var i = 0; i < done.length && i < 6; i++) memBurst(done[i], 8);
+    var themeName = memThemeDef().name;
     setTimeout(function () {
-      App.earnReward('🃏', '기억력 ' + MEM_DIFFS[memDiff].label + ' 완료! ' + memTries + '번 만에 ' +
-        memEl + '초!' + (isBest ? ' 🏆 최고 기록!' : '') + ' 두뇌왕 🧠');
+      App.earnReward('🃏', '기억력 ' + themeName + ' ' + MEM_DIFFS[memDiff].label + ' 완료! ' +
+        memStarText(stars) + ' ' + memTries + '번 만에 ' + memEl + '초! ' + memScore + '점' +
+        (memMaxCombo >= 2 ? ' · 최고 ' + memMaxCombo + '연속 콤보🔥' : '') +
+        (isBest ? ' 🏆 최고 기록!' : '') + ' 두뇌왕 🧠');
     }, 420);
   }
 
@@ -524,10 +727,11 @@
     }
   }
 
-  /* ══════════════════ 🔍 틀린그림찾기 (그림책 장면 9종 · 난이도 3단계) ══════════════════
-     장면 이미지는 생성 일러스트 원본 1장을 기준으로 국소 수정(색 바꾸기·추가·제거)한 쌍.
-     쉬움 3개 · 보통 5개 · 어려움 7개. 이미지 데이터는 js/diff-img-<장면>.js 를
-     장면 선택 시에만 불러온다(초기 로딩 가볍게). */
+  /* ══════════════════ 🔍 틀린그림찾기 (그림책 장면 15종 · 난이도 3단계) ══════════════════
+     장면 이미지는 생성 일러스트 원본 1장을 기준으로 국소 수정(색 바꾸기·추가·제거·
+     개수·크기·위치)한 쌍. 쉬움 3개 · 보통 5개 · 도전 7개. 이미지 데이터는
+     js/diff-img-<장면>.js 를 장면 선택 시에만 불러온다(초기 로딩 가볍게).
+     장면 순서는 이어하기 저장본(scene 인덱스) 호환을 위해 기존 9종 뒤에 덧붙인다. */
 
   var DIFF_SCENES = [
     { id: 'zoo', em: '🦁', name: '동물원 친구들', spots: [[0.723,0.105,0.085],[0.485,0.185,0.085],[0.042,0.855,0.085],[0.402,0.905,0.072],[0.635,0.275,0.072],[0.545,0.565,0.062],[0.758,0.85,0.062]] },
@@ -538,7 +742,14 @@
     { id: 'winter', em: '⛄', name: '겨울 마을', spots: [[0.415,0.57,0.085],[0.5,0.135,0.085],[0.185,0.86,0.085],[0.855,0.505,0.072],[0.565,0.885,0.072],[0.665,0.825,0.062],[0.545,0.545,0.062]] },
     { id: 'fair', em: '🎡', name: '신나는 놀이공원', spots: [[0.333,0.55,0.085],[0.245,0.242,0.085],[0.781,0.8,0.085],[0.815,0.914,0.072],[0.455,0.25,0.072],[0.125,0.844,0.062],[0.627,0.138,0.062]] },
     { id: 'market', em: '🍎', name: '활기찬 시장', spots: [[0.133,0.284,0.085],[0.88,0.781,0.085],[0.065,0.097,0.085],[0.675,0.528,0.072],[0.531,0.711,0.072],[0.216,0.645,0.062],[0.456,0.344,0.062]] },
-    { id: 'garden', em: '🌸', name: '봄 정원', spots: [[0.285,0.884,0.085],[0.846,0.684,0.085],[0.465,0.316,0.085],[0.355,0.725,0.072],[0.677,0.528,0.072],[0.315,0.416,0.062],[0.526,0.356,0.062]] }
+    { id: 'garden', em: '🌸', name: '봄 정원', spots: [[0.285,0.884,0.085],[0.846,0.684,0.085],[0.465,0.316,0.085],[0.355,0.725,0.072],[0.677,0.528,0.072],[0.315,0.416,0.062],[0.526,0.356,0.062]] },
+    /* v19 추가 6종: 차이 종류를 색·제거·개수·추가·크기·위치로 섞었다 */
+    { id: 'aquarium', em: '🐠', name: '수족관 친구들', spots: [[0.19,0.25,0.085],[0.61,0.38,0.085],[0.53,0.62,0.085],[0.45,0.87,0.072],[0.745,0.59,0.072],[0.635,0.22,0.062],[0.665,0.865,0.062]] },
+    { id: 'camp', em: '🏕️', name: '캠핑장', spots: [[0.2,0.57,0.11],[0.34,0.19,0.085],[0.52,0.3,0.085],[0.92,0.5,0.072],[0.34,0.795,0.072],[0.27,0.905,0.062],[0.79,0.28,0.062]] },
+    { id: 'library', em: '📚', name: '도서관', spots: [[0.43,0.58,0.105],[0.49,0.83,0.085],[0.35,0.1,0.085],[0.56,0.08,0.072],[0.33,0.275,0.072],[0.795,0.11,0.062],[0.65,0.45,0.062]] },
+    { id: 'bakery', em: '🧁', name: '빵집', spots: [[0.47,0.4,0.085],[0.6,0.11,0.085],[0.2,0.12,0.085],[0.63,0.52,0.072],[0.12,0.57,0.072],[0.725,0.685,0.062],[0.86,0.15,0.062]] },
+    { id: 'station', em: '🚂', name: '기차역', spots: [[0.83,0.55,0.12],[0.31,0.12,0.085],[0.48,0.76,0.085],[0.2,0.88,0.072],[0.61,0.82,0.072],[0.635,0.185,0.062],[0.35,0.7,0.062]] },
+    { id: 'beach', em: '🏖️', name: '해변', spots: [[0.3,0.45,0.085],[0.66,0.35,0.085],[0.79,0.89,0.085],[0.25,0.9,0.072],[0.875,0.72,0.072],[0.66,0.59,0.062],[0.4,0.71,0.062]] }
   ];
   var DIFF_LEVELS = [
     { id: 'easy', label: '😊 쉬움', age: '5~6살', count: 3, hintMax: 99 },
@@ -548,6 +759,10 @@
 
   var dfSceneIdx = 0, dfLevel = 'easy', dfFoundSet = [], dfHints = 0, dfWrong = 0,
     dfTid = null, dfEl = 0, dfDone = false, dfPlaying = false, dfLoading = false;
+  /* 힌트 단계화: 같은 자리를 두 번 누르면 범위 힌트 → 정확한 위치 */
+  var dfHintSpot = -1, dfHintStage = 0;
+  /* 확대 보기: 배율과 화면 중심이 가리키는 그림 좌표(0~1) */
+  var dfZoom = 1, dfViewX = 0.5, dfViewY = 0.5, dfSuppressTapUntil = 0;
 
   function dfScene() { return DIFF_SCENES[dfSceneIdx]; }
   function dfTotal() {
@@ -558,13 +773,190 @@
     for (var i = 0; i < DIFF_LEVELS.length; i++) if (DIFF_LEVELS[i].id === dfLevel) return DIFF_LEVELS[i].label;
     return '';
   }
+  function dfTodayKey() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  /* 오늘의 틀린그림: 날짜로만 정해져 하루 동안 같은 장면이 나온다 */
+  function dfTodayIdx() {
+    var s = dfTodayKey(), h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0) % DIFF_SCENES.length;
+  }
+  function dfTodayDone() {
+    var t = App.SD.diffToday;
+    return !!(t && t.date === dfTodayKey() && t.scene === DIFF_SCENES[dfTodayIdx()].id && t.done);
+  }
+
+  /* 공통 CSS를 건드리지 않고 틀린그림찾기 전용 스타일·버튼을 주입한다 */
+  function injectDiffUI() {
+    if (!document.getElementById('diff-c-style')) {
+      var css =
+        '.df-progress{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;' +
+        'color:#fff;font-size:.82rem;margin:2px 0 7px;max-width:100%;}' +
+        '.df-today-btn{font-family:inherit;border:2px solid #FFD93D;background:rgba(255,217,61,.22);' +
+        'color:#fff;border-radius:999px;padding:6px 12px;font-size:.82rem;cursor:pointer;white-space:nowrap;}' +
+        '.df-today-btn:active{background:rgba(255,217,61,.45);}' +
+        '.df-tools{display:flex;gap:8px;justify-content:center;margin:2px 0 6px;flex-wrap:wrap;}' +
+        '.df-tool-btn{font-family:inherit;border:2px solid rgba(255,255,255,.45);background:rgba(255,255,255,.16);' +
+        'color:#fff;border-radius:999px;padding:7px 14px;font-size:.88rem;cursor:pointer;min-width:0;}' +
+        '.df-tool-btn.on{background:#FFD93D;color:#880e4f;border-color:#FFD93D;font-weight:bold;}' +
+        '.diff-stage-btn{line-height:1.2;}' +
+        '.diff-stage-btn small{display:block;font-size:.58rem;opacity:.88;letter-spacing:1px;}' +
+        '.diff-panel-wrap{overflow:hidden;border-radius:14px;}' +
+        '.diff-panels.df-zoomed .diff-panel-wrap{touch-action:none;cursor:grab;}' +
+        '.df-spark{position:absolute;transform:translate(-50%,-50%);font-size:22px;pointer-events:none;z-index:4;' +
+        'animation:dfSpark .9s ease-out forwards;text-shadow:0 2px 6px rgba(255,255,255,.9);}' +
+        '@keyframes dfSpark{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(0deg);}' +
+        '35%{opacity:1;transform:translate(-50%,-90%) scale(1.25) rotate(25deg);}' +
+        '100%{opacity:0;transform:translate(-50%,-160%) scale(1) rotate(50deg);}}' +
+        '.diff-ring-range{position:absolute;border:5px dashed rgba(255,217,61,.95);border-radius:50%;' +
+        'background:rgba(255,217,61,.14);box-shadow:0 0 18px 4px rgba(255,217,61,.55);' +
+        'animation:hintRing .55s ease-in-out infinite alternate;pointer-events:none;z-index:3;}';
+      var st = document.createElement('style');
+      st.id = 'diff-c-style';
+      st.textContent = css;
+      document.head.appendChild(st);
+    }
+    var stages = $id('df-stages');
+    if (stages && !$id('df-progress')) {
+      var prog = document.createElement('div');
+      prog.className = 'df-progress';
+      prog.id = 'df-progress';
+      prog.innerHTML = '<span id="df-progress-text"></span>' +
+        '<button type="button" class="df-today-btn" id="df-today"></button>';
+      stages.parentNode.insertBefore(prog, stages);
+      $id('df-today').onclick = function () { dfPick(dfTodayIdx(), dfLevel); };
+    }
+    var panels = $id('df-panels');
+    if (panels && !$id('df-tools')) {
+      var tools = document.createElement('div');
+      tools.className = 'df-tools';
+      tools.id = 'df-tools';
+      tools.innerHTML = '<button type="button" class="df-tool-btn" id="df-zoom">🔍 크게 보기</button>';
+      panels.parentNode.insertBefore(tools, panels.nextSibling);
+      $id('df-zoom').onclick = function () { dfToggleZoom(); };
+      dfBindPan(panels);
+    }
+    /* 틀린 횟수 배지(기존 정보줄에 덧붙인다) */
+    var info = document.querySelector('#diff-game .diff-infobar');
+    if (info && !$id('df-wrong')) {
+      var badge = document.createElement('div');
+      badge.className = 'diff-badge';
+      badge.innerHTML = '❌ <span id="df-wrong">0</span>';
+      info.appendChild(badge);
+    }
+  }
+
+  function dfProgressText() {
+    var cleared = App.SD.diffCleared || {}, stars = 0, done = 0;
+    DIFF_SCENES.forEach(function (sc) {
+      DIFF_LEVELS.forEach(function (l) {
+        var v = cleared[sc.id + '_' + l.id] || 0;
+        stars += v;
+        if (v > 0) done++;
+      });
+    });
+    var total = DIFF_SCENES.length * DIFF_LEVELS.length;
+    setText('df-progress-text', '⭐ 별 ' + stars + '/' + (total * 3) + ' · 깬 그림 ' + done + '/' + total);
+    var todayBtn = $id('df-today');
+    if (todayBtn) {
+      var sc = DIFF_SCENES[dfTodayIdx()];
+      todayBtn.textContent = '📅 오늘의 그림: ' + sc.em + ' ' + sc.name + (dfTodayDone() ? ' ✅' : '');
+    }
+  }
+
+  /* ── 🔍 확대 보기 (버튼 토글 + 끌어서 이동 + 두 손가락 핀치) ── */
+  function dfApplyZoom() {
+    ['df-img-a', 'df-img-b', 'df-marks-a', 'df-marks-b'].forEach(function (id) {
+      var el = $id(id);
+      if (!el) return;
+      if (dfZoom <= 1) { el.style.transform = ''; el.style.transformOrigin = ''; return; }
+      var wrap = el.parentNode;
+      var w = wrap.clientWidth || 1, h = wrap.clientHeight || 1;
+      var tx = w * (0.5 - dfZoom * dfViewX);
+      var ty = h * (0.5 - dfZoom * dfViewY);
+      el.style.transformOrigin = '0 0';
+      el.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + dfZoom + ')';
+    });
+    var panels = $id('df-panels');
+    if (panels) panels.classList.toggle('df-zoomed', dfZoom > 1);
+    var btn = $id('df-zoom');
+    if (btn) {
+      btn.textContent = dfZoom > 1 ? '🔍 원래 크기 (끌어서 이동)' : '🔍 크게 보기';
+      btn.classList.toggle('on', dfZoom > 1);
+    }
+  }
+  function dfSetZoom(z, cx, cy) {
+    dfZoom = z;
+    if (z <= 1) { dfViewX = 0.5; dfViewY = 0.5; }
+    else {
+      var half = 0.5 / z;
+      dfViewX = Math.min(1 - half, Math.max(half, (cx === undefined ? 0.5 : cx)));
+      dfViewY = Math.min(1 - half, Math.max(half, (cy === undefined ? 0.5 : cy)));
+    }
+    dfApplyZoom();
+  }
+  function dfToggleZoom() {
+    if (dfZoom > 1) dfSetZoom(1);
+    else {
+      dfSetZoom(2, 0.5, 0.5);
+      setText('df-guide', '🔍 크게 봐요! 그림을 끌면 움직이고, 다른 곳을 눌러 찾을 수도 있어요.');
+    }
+  }
+  function dfBindPan(panels) {
+    var pointers = {}, drag = null, pinchDist = 0;
+    panels.addEventListener('pointerdown', function (e) {
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 2) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        drag = null;
+      } else if (dfZoom > 1) {
+        drag = { x: e.clientX, y: e.clientY, vx: dfViewX, vy: dfViewY, moved: false };
+      }
+    });
+    panels.addEventListener('pointermove', function (e) {
+      if (!pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 2 && pinchDist > 0) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist > pinchDist * 1.25 && dfZoom <= 1) { dfSetZoom(2, 0.5, 0.5); pinchDist = dist; }
+        else if (dist < pinchDist * 0.8 && dfZoom > 1) { dfSetZoom(1); pinchDist = dist; }
+        dfSuppressTapUntil = Date.now() + 350;
+        return;
+      }
+      if (!drag || dfZoom <= 1) return;
+      var wrap = panels.querySelector('.diff-panel-wrap');
+      var w = (wrap && wrap.clientWidth) || 1, h = (wrap && wrap.clientHeight) || 1;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true;
+      if (drag.moved) {
+        var half = 0.5 / dfZoom;
+        dfViewX = Math.min(1 - half, Math.max(half, drag.vx - dx / (w * dfZoom)));
+        dfViewY = Math.min(1 - half, Math.max(half, drag.vy - dy / (h * dfZoom)));
+        dfApplyZoom();
+      }
+    });
+    function endPointer(e) {
+      delete pointers[e.pointerId];
+      if (drag && drag.moved) dfSuppressTapUntil = Date.now() + 350;
+      if (!Object.keys(pointers).length) { drag = null; pinchDist = 0; }
+    }
+    panels.addEventListener('pointerup', endPointer);
+    panels.addEventListener('pointercancel', endPointer);
+  }
 
   /* ── 💾 이어하기 (v2: 장면·난이도·찾은 번호. 예전 이모지판 저장본은 버린다) ── */
   function persistDiff() {
     if (!dfPlaying || dfDone || !dfFoundSet.length) return;
     App.Resume.save('diff', {
       v: 2, scene: dfSceneIdx, level: dfLevel,
-      found: dfFoundSet.slice(), hints: dfHints, wrong: dfWrong, el: dfEl
+      found: dfFoundSet.slice(), hints: dfHints, wrong: dfWrong, el: dfEl,
+      hintSpot: dfHintSpot, hintStage: dfHintStage
     });
   }
   function savedDiff() {
@@ -577,6 +969,10 @@
     var total = 3;
     DIFF_LEVELS.forEach(function (l) { if (l.id === d.level) total = l.count; });
     if (d.found.length >= total) { App.Resume.clear('diff'); return null; }
+    /* 장면이 늘어나도 옛 인덱스는 그대로 유효하다. 범위를 벗어난 값만 버린다. */
+    if (!(d.scene >= 0 && d.scene < DIFF_SCENES.length)) { App.Resume.clear('diff'); return null; }
+    d.found = d.found.filter(function (i) { return i >= 0 && i < total; });
+    if (!d.found.length) { App.Resume.clear('diff'); return null; }
     return d;
   }
   function dfClear() { clearInterval(dfTid); dfTid = null; }
@@ -590,7 +986,14 @@
     document.head.appendChild(s);
   }
 
+  function dfStarText(n) {
+    var out = '';
+    for (var i = 0; i < 3; i++) out += (i < n ? '★' : '☆');
+    return out;
+  }
   function buildDiffRows() {
+    injectDiffUI();
+    dfProgressText();
     var row = $id('df-stages');
     if (row) {
       row.innerHTML = '';
@@ -598,20 +1001,31 @@
       DIFF_SCENES.forEach(function (sc, i) {
         var b = document.createElement('button');
         b.className = 'diff-stage-btn' + (i === dfSceneIdx ? ' active' : '');
-        var done = cleared[sc.id + '_easy'] || cleared[sc.id + '_normal'] || cleared[sc.id + '_hard'];
-        b.textContent = sc.em + ' ' + sc.name + (done ? ' ⭐' : '');
+        /* 난이도별 클리어 별을 버튼 아래에 그대로 보여 준다 */
+        var stars = DIFF_LEVELS.map(function (l) {
+          return dfStarText(cleared[sc.id + '_' + l.id] || 0);
+        }).join(' ');
+        b.innerHTML = sc.em + ' ' + sc.name + (i === dfTodayIdx() ? ' 📅' : '') +
+          '<small>쉬움·보통·도전 ' + stars + '</small>';
         b.onclick = function () { dfPick(i, dfLevel); };
         row.appendChild(b);
+        if (i === dfSceneIdx && b.scrollIntoView) {
+          try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+        }
       });
     }
     var lrow = $id('df-levels');
     if (lrow) {
       lrow.innerHTML = '';
+      var cleared2 = App.SD.diffCleared || {};
       DIFF_LEVELS.forEach(function (l) {
         var b = document.createElement('button');
         b.className = 'diff-level-btn' + (l.id === dfLevel ? ' active' : '');
+        var best = (App.SD.diffBest || {})[dfScene().id + '_' + l.id];
         b.innerHTML = l.label + '<small>' + l.age + '·' + l.count + '개·힌트 ' +
-          (l.hintMax > 90 ? '무제한' : l.hintMax + '번') + '</small>';
+          (l.hintMax > 90 ? '무제한' : l.hintMax + '번') +
+          ' ' + dfStarText(cleared2[dfScene().id + '_' + l.id] || 0) +
+          (best ? '·최고 ' + best + '초' : '') + '</small>';
         b.onclick = function () { dfPick(dfSceneIdx, l.id); };
         lrow.appendChild(b);
       });
@@ -636,24 +1050,45 @@
     newScene();
   }
 
-  function dfMark(spotIdx, cls) {
+  function dfMark(spotIdx, cls, scale) {
     var s = dfScene().spots[spotIdx];
     ['df-marks-a', 'df-marks-b'].forEach(function (layerId) {
       var layer = $id(layerId);
       if (!layer) return;
       var mark = document.createElement('div');
       mark.className = cls || 'diff-mark';
-      var size = Math.max(13, s[2] * 2 * 100);
+      var size = Math.max(13, s[2] * 2 * 100 * (scale || 1));
       mark.style.width = size + '%';
       mark.style.paddingTop = size + '%';
       mark.style.left = 'calc(' + (s[0] * 100) + '% - ' + (size / 2) + '%)';
       mark.style.top = 'calc(' + (s[1] * 100) + '% - ' + (size / 2 * 0.666) + '%)';
       layer.appendChild(mark);
-      if (cls === 'diff-ring2') setTimeout(function () { mark.remove(); }, 2100);
+      if (cls === 'diff-ring2' || cls === 'diff-ring-range') {
+        setTimeout(function () { mark.remove(); }, 2100);
+      }
+    });
+  }
+  /* 찾았을 때 양쪽 그림에 동그라미와 함께 반짝이를 띄운다 */
+  function dfSparkle(spotIdx) {
+    var s = dfScene().spots[spotIdx];
+    ['df-marks-a', 'df-marks-b'].forEach(function (layerId) {
+      var layer = $id(layerId);
+      if (!layer) return;
+      ['✨', '⭐', '💫'].forEach(function (em, i) {
+        var sp = document.createElement('div');
+        sp.className = 'df-spark';
+        sp.textContent = em;
+        sp.style.left = (s[0] * 100 + (i - 1) * 5) + '%';
+        sp.style.top = (s[1] * 100) + '%';
+        sp.style.animationDelay = (i * 0.12) + 's';
+        layer.appendChild(sp);
+        setTimeout(function () { sp.remove(); }, 1300);
+      });
     });
   }
 
   function newScene(restore) {
+    injectDiffUI();
     if (!restore) App.Resume.clear('diff');
     if (restore) {
       dfSceneIdx = Math.min(DIFF_SCENES.length - 1, Math.max(0, restore.scene || 0));
@@ -669,9 +1104,13 @@
     dfWrong = restore ? (restore.wrong || 0) : 0;
     dfEl = restore ? (restore.el || 0) : 0;
     dfFoundSet = restore ? (restore.found || []).slice() : [];
+    dfHintSpot = restore ? (restore.hintSpot === undefined ? -1 : restore.hintSpot) : -1;
+    dfHintStage = restore ? (restore.hintStage || 0) : 0;
+    dfSetZoom(1);
     var total = dfTotal();
     setText('df-tm', String(dfEl));
     setText('df-hints', String(dfHints));
+    setText('df-wrong', String(dfWrong));
     setText('df-found', String(dfFoundSet.length));
     setText('df-total', String(total));
     var nextBtn = $id('df-next');
@@ -698,17 +1137,21 @@
       var img = window.DIFF_IMG[scene.id];
       $id('df-img-a').src = img.a;
       $id('df-img-b').src = img[level];
+      dfApplyZoom();
       setText('df-guide', restore
         ? '💾 이어서 해요! ' + (total - dfFoundSet.length) + '개 남았어요!'
-        : '👆 위아래 그림에서 다른 곳을 콕 눌러요! (' + total + '개)');
+        : '👆 위아래 그림에서 다른 곳을 콕 눌러요! (' + total + '개)' +
+          (dfSceneIdx === dfTodayIdx() ? ' 📅 오늘의 그림이에요!' : ''));
     });
   }
 
   function dfTap(e, wrap) {
     if (dfDone || dfLoading || !dfPlaying) return;
+    if (Date.now() < dfSuppressTapUntil) return; /* 끌어서 이동한 직후의 클릭은 찾기로 치지 않는다 */
     var rect = wrap.getBoundingClientRect();
-    var sx = (e.clientX - rect.left) / rect.width;
-    var sy = (e.clientY - rect.top) / rect.height;
+    /* 확대 중이면 화면 좌표를 그림 좌표로 되돌린다 */
+    var sx = dfViewX + (((e.clientX - rect.left) / rect.width) - 0.5) / dfZoom;
+    var sy = dfViewY + (((e.clientY - rect.top) / rect.height) - 0.5) / dfZoom;
     var total = dfTotal();
     var hit = -1, minD = 999;
     for (var i = 0; i < total; i++) {
@@ -720,23 +1163,29 @@
     }
     if (hit >= 0) {
       dfFoundSet.push(hit);
+      if (dfHintSpot === hit) { dfHintSpot = -1; dfHintStage = 0; }
       setText('df-found', String(dfFoundSet.length));
       var dotEls = $id('df-found-dots').children;
       if (dotEls[dfFoundSet.length - 1]) dotEls[dfFoundSet.length - 1].classList.add('found');
       Util.beep('combo');
-      dfMark(hit);
+      dfMark(hit);       /* 양쪽 그림에 동그라미 */
+      dfSparkle(hit);    /* 반짝 연출 */
       persistDiff();
       if (dfFoundSet.length >= total) diffWin();
       else setText('df-guide', '👍 찾았어요! ' + (total - dfFoundSet.length) + '개 남았어요!');
     } else {
       dfWrong++;
+      setText('df-wrong', String(dfWrong));
       Util.beep('ng');
       setText('df-guide', '❌ 여기가 아니에요. 천천히 다시 찾아볼까요?');
+      /* 틀린 표시는 패널마다 최신 1개만 남겨 쌓이지 않게 한다 */
+      var old = wrap.querySelectorAll('.diff-wrong-x');
+      for (var k = 0; k < old.length; k++) old[k].remove();
       var x = document.createElement('div');
       x.className = 'diff-wrong-x';
       x.textContent = '✕';
-      x.style.left = (sx * 100) + '%';
-      x.style.top = (sy * 100) + '%';
+      x.style.left = ((e.clientX - rect.left) / rect.width * 100) + '%';
+      x.style.top = ((e.clientY - rect.top) / rect.height * 100) + '%';
       wrap.appendChild(x);
       setTimeout(function () { x.remove(); }, 750);
       var panels = $id('df-panels');
@@ -753,16 +1202,25 @@
     App.Resume.clear('diff');
     dfClear();
     var stars = (dfWrong <= 1 && dfHints <= 1) ? 3 : (dfWrong <= 4 && dfHints <= 3) ? 2 : 1;
-    setText('df-guide', '🎉 모두 찾았어요! ' + Util.stars(stars) + ' ' + dfEl + '초!');
     if (!App.SD.diffCleared) App.SD.diffCleared = {};
     var ck = dfScene().id + '_' + dfLevel;
     if (stars > (App.SD.diffCleared[ck] || 0)) App.SD.diffCleared[ck] = stars; /* 별은 최고 기록만 남긴다 */
     if (!App.SD.diffBest) App.SD.diffBest = {};
-    if (!App.SD.diffBest[ck] || dfEl < App.SD.diffBest[ck]) App.SD.diffBest[ck] = dfEl;
+    var isBest = !App.SD.diffBest[ck] || dfEl < App.SD.diffBest[ck];
+    if (isBest) App.SD.diffBest[ck] = dfEl;
     App.SD.diffDone = (App.SD.diffDone || 0) + 1;
+    if (dfSceneIdx === dfTodayIdx()) {
+      App.SD.diffToday = { date: dfTodayKey(), scene: dfScene().id, done: true };
+    }
     App.writeSave();
     App.checkAch();
-    if (window.Mission) window.Mission.add('diff');
+    if (window.Mission) {
+      window.Mission.add('diff');
+      if (dfSceneIdx === dfTodayIdx()) window.Mission.add('diffToday'); /* 미션 풀에 없으면 무시된다 */
+    }
+    setText('df-guide', '🎉 모두 찾았어요! ' + Util.stars(stars) + ' ' + dfEl + '초' +
+      (isBest ? ' · 최고 기록!' : ' · 최고 ' + App.SD.diffBest[ck] + '초') +
+      (dfSceneIdx === dfTodayIdx() ? ' 📅 오늘의 그림 완료!' : ''));
     Util.doConfetti();
     Util.beep('win');
     buildDiffRows();
@@ -773,6 +1231,7 @@
     }, 400);
   }
 
+  /* 힌트 단계화: 1단계는 넓은 범위, 같은 자리를 다시 누르면 2단계 정확한 위치 */
   function diffHint() {
     if (dfDone || dfLoading) return;
     var lv = DIFF_LEVELS.filter(function (l) { return l.id === dfLevel; })[0];
@@ -784,19 +1243,37 @@
     var total = dfTotal(), rest = [];
     for (var i = 0; i < total; i++) if (dfFoundSet.indexOf(i) < 0) rest.push(i);
     if (!rest.length) return;
-    var h = rest[Math.floor(Math.random() * rest.length)];
+    var h;
+    if (dfHintSpot >= 0 && dfHintStage === 1 && rest.indexOf(dfHintSpot) >= 0) {
+      h = dfHintSpot;
+      dfHintStage = 2;
+    } else {
+      h = rest[Math.floor(Math.random() * rest.length)];
+      dfHintSpot = h;
+      dfHintStage = 1;
+    }
     dfHints++;
     setText('df-hints', String(dfHints));
     persistDiff();
-    dfMark(h, 'diff-ring2');
-    setText('df-guide', '💡 반짝이는 곳을 잘 봐요!' +
-      (lv && lv.hintMax < 90 ? ' (힌트 ' + (lv.hintMax - dfHints) + '번 남음)' : ''));
+    var left = (lv && lv.hintMax < 90) ? ' (힌트 ' + (lv.hintMax - dfHints) + '번 남음)' : '';
+    if (dfHintStage === 1) {
+      dfMark(h, 'diff-ring-range', 2.4);
+      setText('df-guide', '💡 점선 동그라미 근처에 하나 있어요! 한 번 더 누르면 정확히 알려줘요.' + left);
+    } else {
+      dfMark(h, 'diff-ring2');
+      setText('df-guide', '💡 반짝이는 곳을 잘 봐요!' + left);
+      dfHintSpot = -1;
+      dfHintStage = 0;
+      persistDiff();
+    }
   }
 
   function diffNext() {
     dfSceneIdx = (dfSceneIdx + 1) % DIFF_SCENES.length;
     newScene();
   }
+  function diffToday() { dfPick(dfTodayIdx(), dfLevel); }
+
 
   /* ══════════════════ 🌀 미로 탈출 ══════════════════ */
 
@@ -1249,7 +1726,8 @@
   };
   window.DiffGame = {
     newScene: newScene, hint: diffHint, restart: diffRestart, next: diffNext, tap: dfTap,
-    _qa: function () { return { scene: dfScene().id, level: dfLevel, found: dfFoundSet.slice(), total: dfTotal(), hints: dfHints, wrong: dfWrong, spots: dfScene().spots.slice(0, dfTotal()) }; }
+    zoom: dfToggleZoom, today: diffToday,
+    _qa: function () { return { scene: dfScene().id, sceneIdx: dfSceneIdx, scenes: DIFF_SCENES.length, level: dfLevel, found: dfFoundSet.slice(), total: dfTotal(), hints: dfHints, wrong: dfWrong, hintStage: dfHintStage, zoom: dfZoom, todayIdx: dfTodayIdx(), spots: dfScene().spots.slice(0, dfTotal()) }; }
   };
   window.Maze = {
     begin: mazeBegin, newMaze: newMaze, diffSel: mzStartScreen, restart: mzRestart,

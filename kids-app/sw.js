@@ -13,7 +13,7 @@
    v9 (2026-12-15): 바둑 종국 죽은 돌 고르기 단계 + 상단 정보줄/기보 잘림 수정
    v8 (2026-12-15): 5단계 — ⚫⚪ 바둑 놀이(baduk.js: 배우기 7단계·급수별 AI 대전·함께하기)
    v7 (2026-11-26): 4단계 — 🤝 둘이 같이하기(duo.js) */
-const CACHE = 'kids-app-v18';
+const CACHE = 'kids-app-v19';
 const CORE = [
   './',
   './index.html',
@@ -58,7 +58,27 @@ const CORE = [
   './js/diff-img-winter.js',
   './js/diff-img-fair.js',
   './js/diff-img-market.js',
-  './js/diff-img-garden.js'
+  './js/diff-img-garden.js',
+  './js/diff-img-aquarium.js',
+  './js/diff-img-camp.js',
+  './js/diff-img-library.js',
+  './js/diff-img-bakery.js',
+  './js/diff-img-station.js',
+  './js/diff-img-beach.js',
+  './js/img-puzzle-train.js',
+  './js/img-puzzle-dino.js',
+  './js/img-puzzle-castle.js',
+  './js/img-puzzle-autumn.js',
+  './js/img-puzzle-zoo.js',
+  './js/img-puzzle-farm.js',
+  './js/img-puzzle-fair.js',
+  './js/img-puzzle-garden.js',
+  './js/img-memory-animal.js',
+  './js/img-memory-fruit.js',
+  './js/img-memory-car.js',
+  './js/img-memory-sea.js',
+  './js/img-memory-food.js',
+  './js/img-memory-music.js'
 ];
 
 self.addEventListener('install', (event) => {
