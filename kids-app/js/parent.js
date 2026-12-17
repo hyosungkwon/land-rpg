@@ -67,7 +67,7 @@
 
   /* ── 오늘의 놀이 요약 ─────────────────────────── */
 
-  var LEARN = ['math', 'clock', 'word', 'dict', 'ox'];
+  var LEARN = ['math', 'eng', 'clock', 'word', 'dict', 'ox'];
   var PLAY = ['memory', 'puzzle', 'maze', 'diff', 'fish', 'balloon', 'piano'];
 
   function sum(list) {
@@ -87,6 +87,7 @@
       misDays: mis.days || 0,
       misAll: mis.total || 0,
       play: sum(PLAY),
+      wrongTypes: wrongTypes(),
       care: sum(['feed']),
       minutes: Math.round(num(SD.dayMs, 0) / 60000),
       stickers: SD.totalStickers || 0,
@@ -98,8 +99,46 @@
   function timerActive() { return num(SD.timerMin, 0) > 0; }
   function leftMs() { return Math.max(0, num(SD.timerLeftMs, 0)); }
 
+  /* 📕 수학 오답 유형별 개수 (math.js가 태그를 붙이고, 예전 오답은 추정해 채운다) */
+  function wrongTypes() {
+    if (window.MathStudy && window.MathStudy.wrongTypeCounts) {
+      try { return window.MathStudy.wrongTypeCounts(); } catch (e) { /* 아래 폴백으로 */ }
+    }
+    var list = (SD.mathStudy && Array.isArray(SD.mathStudy.wrongs)) ? SD.mathStudy.wrongs : [];
+    var by = {}, out = [];
+    list.forEach(function (w) {
+      if (!w || typeof w !== 'object') return;
+      var label = w.tagLabel || '기타';
+      if (!by[label]) { by[label] = { tag: w.tag || 'etc', label: label, count: 0 }; out.push(by[label]); }
+      by[label].count++;
+    });
+    return out.sort(function (a, b) { return b.count - a.count; });
+  }
+
+  /* 공통 HTML을 건드리지 않고 요약 칸 아래에 유형별 오답 줄을 동적으로 붙인다 */
+  function renderWrongTypes(counts) {
+    var anchor = $('pm-line2');
+    if (!anchor || !anchor.parentNode) return;
+    var el = $('pm-wrong-types');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pm-wrong-types';
+      el.className = 'pm-line';
+      anchor.parentNode.insertBefore(el, anchor.nextSibling);
+    }
+    if (!counts.length) {
+      el.textContent = '📕 수학 오답 노트: 비어 있어요';
+      return;
+    }
+    var shown = counts.slice(0, 6).map(function (c) { return c.label + ' ' + c.count + '개'; }).join(' · ');
+    var total = counts.reduce(function (t, c) { return t + c.count; }, 0);
+    el.textContent = '📕 수학 오답 ' + total + '개 · 유형별: ' + shown +
+      (counts.length > 6 ? ' · 외 ' + (counts.length - 6) + '유형' : '');
+  }
+
   function renderSummary() {
     var s = summary();
+    renderWrongTypes(s.wrongTypes);
     setText('pm-learn', String(s.learn));
     setText('pm-art', String(s.art));
     setText('pm-mission', s.misDone + '/' + s.misTotal);

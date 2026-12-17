@@ -1,6 +1,7 @@
 /* kids-app/sw.js — 🌟 유아의 놀이터 전용 서비스워커 (범위: /kids-app/)
    상위 land-rpg 서비스워커가 이 폴더의 HTML을 자기 캐시(index.html)에 덮어쓰지 않도록
    더 좁은 범위의 워커로 직접 처리한다. 네트워크 우선 + 캐시는 오프라인 대비.
+   v18 (2026-12-17): 18단계 — 📚 콘텐츠 보강(바둑 문제 60개·복기, 수학 도형 조작형·오답 유형, 영어·한글 10분 코스, 틀린그림 장면 9종)
    v17 (2026-12-16): 17단계 — ◀ 안드로이드 뒤로가기(popstate) 가드(backnav.js) — 팝업 닫기·홈 복귀·2초 이탈 안내 토스트
    v16 (2026-12-16): 16단계 — 🎮 전 게임 전수 플레이 점검 · 난이도 3단계(쉬움 5~6살/보통 7살/도전 8~10살) 통일 · 생성 일러스트 보강
    v15 (2026-12-16): 15단계 — 🔍 틀린그림찾기 자연스럽게(같은 그림체 요소 이식) + 🕹️ 심플 게임 4종(블록 쌓기·자동차 피하기·숫자 누르기·그림자 맞추기)
@@ -12,7 +13,7 @@
    v9 (2026-12-15): 바둑 종국 죽은 돌 고르기 단계 + 상단 정보줄/기보 잘림 수정
    v8 (2026-12-15): 5단계 — ⚫⚪ 바둑 놀이(baduk.js: 배우기 7단계·급수별 AI 대전·함께하기)
    v7 (2026-11-26): 4단계 — 🤝 둘이 같이하기(duo.js) */
-const CACHE = 'kids-app-v17';
+const CACHE = 'kids-app-v18';
 const CORE = [
   './',
   './index.html',
@@ -54,7 +55,10 @@ const CORE = [
   './js/diff-img-picnic.js',
   './js/diff-img-farm.js',
   './js/diff-img-space.js',
-  './js/diff-img-winter.js'
+  './js/diff-img-winter.js',
+  './js/diff-img-fair.js',
+  './js/diff-img-market.js',
+  './js/diff-img-garden.js'
 ];
 
 self.addEventListener('install', (event) => {

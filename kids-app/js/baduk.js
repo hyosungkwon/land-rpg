@@ -1,8 +1,9 @@
 /* kids-app/js/baduk.js — ⚫⚪ 바둑 놀이 (7~10세까지 이어지는 단계 구성)
    ① 🌱 배우기 9단계: 돌 놓기 → 활로 → 따내기 → 살리기 → 패 → 집 → 계가 → 두 눈으로 살기 → 축·끊기
    ② 🤖 급수별 AI 대전: 30급 새싹부터 3급 바둑왕 도전까지, 9·13·19줄 · 접바둑 · 힌트
-   ③ 🧩 바둑 문제 5단계 30문제: 따내기부터 축·패·두 눈 고수 문제까지(정답 수순 1~6수, 별·진행도 저장)
+   ③ 🧩 바둑 문제 5단계 60문제: 따내기부터 축·패·두 눈 고수 문제까지(정답 수순 1~6수, 별·진행도 저장)
    ④ 🤝 함께하기: 폰 하나로 둘이 번갈아 두기(캐릭터 선택 · 무르기 · 기권 · 계가)
+   ⑤ 🔁 복기: 끝난 대국·저장된 대국을 처음부터 한 수씩 앞뒤로 넘겨 보기(접바둑·패스·기권 포함)
    규칙: 따내기 · 자살수 금지 · 패(슈퍼패) · 패스 · 종국 계가(집+따낸 돌, 덤 포함) 정식 구현.
    AI는 외부 엔진 없이 휴리스틱(따내기/단수 방어/활로/영향력) + 급수별 실수율로 동작한다.
    저장: kidsapp4 에 baduk* 필드만 더한다 → 예전 세이브와 그대로 호환. 백엔드 없음(온라인 대전 없음). */
@@ -419,7 +420,7 @@
   ];
   var LESSON_AGES = ['5~6살', '5~6살', '6~7살', '6~7살', '7~8살', '7살', '7~8살', '8~9살', '9~10살 도전'];
 
-  /* ═══════════════ 🧩 바둑 문제 데이터 (9단계) ═══════════════ */
+  /* ═══════════════ 🧩 바둑 문제 데이터 (5단계 × 12문제 = 60문제) ═══════════════ */
   /* seq: 흑(아이)·백(상대) 순으로 번갈아 두는 정답 수순. alts: 첫 수 다른 정답. goal: capture/atari/save/connect/eye/house/point */
   var PROBLEMS = [
     { id: "prob-capture", em: "🎯", title: "따내기 문제", desc: "한 수로 백돌을 잡아요", problems: [
@@ -429,6 +430,12 @@
       { size: 5, board: [".BWB.", ".....", ".....", ".....", "....."], say: "가장자리 백돌을 잡아 봐요!", seq: [[2, 1]], goal: "capture", hint: "백돌 바로 아래가 마지막 숨구멍이에요.", praise: "가장자리 돌도 잡았어요! 🎯" },
       { size: 5, board: [".....", ".BBB.", ".BWWB", "..B..", "....."], say: "백돌 두 개의 마지막 숨구멍을 찾아 잡아요!", seq: [[3, 3]], goal: "capture", hint: "아래쪽에서 막히지 않은 곳이 하나 있어요.", praise: "숨구멍을 정확히 찾았어요! 🎉" },
       { size: 5, board: ["..B..", ".BWB.", ".BWB.", ".....", "....."], say: "세로로 붙은 백돌 두 개를 잡아 봐요!", seq: [[2, 3]], goal: "capture", hint: "백돌 아래쪽 끝을 막아요.", praise: "세로 돌도 한 번에! 대단해요 ⭐" },
+      { size: 5, board: [".....", ".BBB.", "BWWWB", ".B.B.", "....."], say: "백돌 세 개가 둘러싸였어요. 마지막 숨구멍을 막아 한 번에 잡아요!", seq: [[2, 3]], goal: "capture", cap: 3, hint: "백돌 아래쪽 가운데가 마지막 숨구멍이에요.", praise: "세 개를 한 번에 잡았어요! 🎉" },
+      { size: 5, board: ["WWB..", "W.B..", "BBB..", ".....", "....."], say: "구석에 모인 백돌 세 개를 잡아 봐요. 숨구멍이 하나 남았어요!", seq: [[1, 1]], goal: "capture", cap: 3, hint: "백돌 사이 빈 곳이 마지막 숨구멍이에요.", praise: "구석 백돌 세 개 잡기 성공! 🎯" },
+      { size: 5, board: ["..B..", ".BWB.", ".BWB.", ".BWB.", "....."], say: "세로로 길게 붙은 백돌 세 개를 잡아 봐요!", seq: [[2, 4]], goal: "capture", cap: 3, hint: "백돌 아래쪽 끝을 막아요.", praise: "긴 백돌도 한 번에! 대단해요 ⭐" },
+      { size: 5, board: [".....", ".BBB.", ".BWB.", ".BW..", "..B.."], say: "백돌 두 개가 꺾여 있어요. 마지막 숨구멍을 찾아 잡아요!", seq: [[3, 3]], goal: "capture", cap: 2, hint: "아래쪽 백돌 오른쪽이 마지막 숨구멍이에요.", praise: "꺾인 백돌도 잡았어요! 🎯" },
+      { size: 7, board: [".......", ".BBBB..", "BWWWB..", "BW.BB..", ".BBB...", ".......", "......."], say: "백돌 네 개가 한 몸이에요. 가운데 숨구멍 하나를 막으면 전부 잡아요!", seq: [[2, 3]], goal: "capture", cap: 4, hint: "백돌 안쪽 빈 곳을 봐요.", praise: "네 개를 한 번에! 멋져요 🎉" },
+      { size: 7, board: [".......", ".BBBBB.", ".BWWWB.", ".BW.WB.", ".BWWWB.", ".BBBBB.", "......."], say: "마지막 따내기! 백돌 고리 가운데 숨구멍 하나를 막으면 고리가 전부 사라져요!", seq: [[3, 3]], goal: "capture", cap: 8, hint: "고리 한가운데 빈 곳이에요.", praise: "여덟 개를 한 번에 잡았어요! 최고예요 👑" },
     ] },
     { id: "prob-atari", em: "⚠️", title: "단수·살리기 문제", desc: "단수를 걸거나 내 돌을 살려요", problems: [
       { size: 5, board: [".....", "..B..", ".BW..", ".....", "....."], say: "백돌 숨구멍이 2개예요. 하나를 막아서 단수로 만들어 봐요!", seq: [[3, 2]], alts: [[2, 3]], goal: "atari", hint: "백돌 옆 빈 곳 중 하나를 막아요.", praise: "단수! 백돌이 위험해졌어요 ⚠️" },
@@ -437,6 +444,12 @@
       { size: 5, board: [".....", ".W...", "WB.B.", ".W...", "....."], say: "위험한 흑돌을 옆 친구와 이어서 살려 봐요!", seq: [[2, 2]], goal: "connect", hint: "두 흑돌 사이 빈 곳을 이어요.", praise: "이어서 살렸어요! 친구와 붙으면 강해요 🛟" },
       { size: 5, board: ["WB...", "W....", ".....", ".....", "....."], say: "구석 백돌 두 개에 단수를 걸어 봐요!", seq: [[1, 1]], alts: [[0, 2]], goal: "atari", hint: "백돌 숨구멍 2개 중 하나를 막아요.", praise: "구석에서 단수! 잡을 준비 완료 ⚠️" },
       { size: 5, board: [".....", "..W..", ".WBW.", ".WBW.", "....."], say: "흑돌 두 개가 위험해요. 아래로 이어서 숨구멍을 늘려 봐요!", seq: [[2, 4]], goal: "save", hint: "흑돌 아래쪽 끝으로 이어요.", praise: "숨구멍이 늘었어요! 잘 도망갔어요 🛟" },
+      { size: 5, board: [".....", ".BBB.", ".BWW.", "..B..", "....."], say: "백돌 두 개 숨구멍이 2개예요. 하나를 막아서 단수로 만들어 봐요!", seq: [[4, 2]], alts: [[3, 3]], goal: "atari", hint: "오른쪽이나 아래쪽 숨구멍을 막아요.", praise: "단수! 다음 수에 잡을 수 있어요 ⚠️" },
+      { size: 5, board: [".....", ".WW..", "WBBW.", ".....", "....."], say: "흑돌 두 개 숨구멍이 2개뿐이에요. 아래로 이어서 숨구멍을 늘려 봐요!", seq: [[2, 3]], alts: [[1, 3]], goal: "save", hint: "흑돌 아래쪽 빈 곳으로 이어요.", praise: "숨구멍이 늘었어요! 안전해요 🛟" },
+      { size: 5, board: [".....", ".B.B.", "BW.WB", ".....", "....."], say: "백돌 두 개를 한 번에 단수로 만들 수 있어요. 가운데를 막아 봐요!", seq: [[2, 2]], goal: "atari", atariCount: 2, hint: "두 백돌 사이 빈 곳이 공통 숨구멍이에요.", praise: "양쪽 단수! 백이 둘 다 살릴 수 없어요 ⚠️⚠️" },
+      { size: 7, board: [".......", ".WW....", "WBB.B..", ".WW....", ".......", ".......", "......."], say: "흑돌 두 개가 단수예요! 오른쪽 친구와 이어서 살려 봐요.", seq: [[3, 2]], goal: "connect", hint: "위험한 돌과 친구 사이를 이어요.", praise: "이어서 살렸어요! 친구와 붙으면 강해요 🔗" },
+      { size: 7, board: [".......", ".BBBB..", "BWWWW..", ".BBB...", ".......", ".......", "......."], say: "길게 붙은 백돌 네 개에 단수를 걸어 봐요. 숨구멍이 2개 남았어요!", seq: [[5, 2]], alts: [[4, 3]], goal: "atari", hint: "오른쪽 끝이나 아래쪽 숨구멍을 막아요.", praise: "네 개에 단수! 잡을 준비 완료 ⚠️" },
+      { size: 5, board: [".....", ".WWW.", "WBBBW", "..W..", "....."], say: "흑돌 세 개 숨구멍이 2개예요. 아래로 이어서 숨구멍을 늘려 봐요!", seq: [[1, 3]], alts: [[3, 3]], goal: "save", hint: "아래쪽 빈 곳 중 하나로 이어요.", praise: "세 개 다 안전해졌어요! 🛟" },
     ] },
     { id: "prob-two", em: "🧠", title: "두 수 문제", desc: "상대가 도망가도 따라가서 단수!", problems: [
       { size: 5, board: [".....", ".BB..", "WB...", ".....", "....."], say: "백돌에 단수를 걸면 도망갈 거예요. 따라가서 다시 단수를 걸어 봐요!", seq: [[1, 3], [2, 2], [2, 3]], goal: "atari", hint: "먼저 아래쪽 숨구멍을 막아요.", praise: "계속 단수! 축으로 몰았어요 🧠" },
@@ -445,14 +458,26 @@
       { size: 5, board: [".....", "..B..", ".BW..", "...B.", "....."], say: "백돌을 몰아 봐요. 단수를 걸면 아래로 도망갈 거예요!", seq: [[3, 2], [2, 3], [2, 4]], goal: "atari", hint: "백돌 오른쪽 숨구멍부터 막아요.", praise: "따라가서 다시 단수! 고수 같아요 🧠" },
       { size: 5, board: [".....", ".BBB.", ".B.B.", ".....", "....."], say: "집 문을 닫아요! 백이 들어오려고 하면 단수를 걸어 쫓아내 봐요.", seq: [[2, 3], [1, 3], [0, 3]], goal: "atari", hint: "먼저 집 아래쪽 문을 닫아요.", praise: "집을 지켰어요! 들어온 백돌이 단수예요 🏠" },
       { size: 5, board: [".....", ".BBB.", ".B.B.", ".B...", "....."], say: "두 수로 눈을 만들어 봐요. 울타리를 완성하면 가운데가 눈이 돼요!", seq: [[3, 3], [0, 4], [2, 3]], goal: "eye", eye: [2, 2], hint: "울타리 오른쪽 아래부터 채워요.", praise: "눈 완성! 이 돌들은 안 잡혀요 👁️" },
+      { size: 7, board: [".......", ".......", ".......", ".......", ".......", ".BBB...", "..WW..."], say: "아래쪽 백돌을 몰아 봐요. 단수를 걸면 왼쪽으로 도망갈 거예요. 따라가서 잡아요!", seq: [[4, 6], [1, 6], [0, 6]], goal: "capture", cap: 3, hint: "먼저 백돌 오른쪽을 막아 단수로 만들어요.", praise: "구석까지 몰아서 잡았어요! 🧠" },
+      { size: 5, board: [".....", ".WW..", "WBBW.", ".W...", "...B."], say: "흑돌이 단수예요. 아래로 도망가면 백이 따라와요. 친구와 이어서 살려 봐요!", seq: [[2, 3], [3, 3], [2, 4]], goal: "connect", hint: "먼저 아래쪽으로 이어서 도망가요.", praise: "친구와 연결! 이제 안 잡혀요 🔗" },
+      { size: 7, board: [".......", "......B", ".......", ".....BW", ".....BW", ".......", "......."], say: "오른쪽 가장자리 백돌을 몰아 봐요. 단수 → 도망 → 잡기 순서예요!", seq: [[6, 5], [6, 2], [5, 2]], goal: "capture", cap: 3, hint: "먼저 백돌 아래쪽을 막아 단수로 만들어요.", praise: "가장자리에서 잡았어요! ⭐" },
+      { size: 5, board: [".....", ".....", ".B...", "BW...", "....."], say: "백돌에 단수를 걸면 아래로 도망갈 거예요. 따라가서 다시 단수를 걸어 봐요!", seq: [[2, 3], [1, 4], [0, 4]], goal: "atari", hint: "먼저 백돌 오른쪽 숨구멍을 막아요.", praise: "계속 단수! 백돌이 구석에 몰렸어요 ⚠️" },
+      { size: 7, board: ["...W...", ".BB.BB.", ".B...B.", ".BBBBB.", ".......", ".......", "......."], say: "두 눈을 만들어 살아 봐요. 백이 위에서 들어오려고 해요. 먼저 문을 닫고 가운데를 나눠요!", seq: [[3, 1], [2, 0], [3, 2]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "위쪽 문 닫기 → 가운데 나누기 순서예요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+      { size: 7, board: ["..WW...", ".BBB...", ".......", ".......", ".......", ".......", "......."], say: "위쪽 백돌을 몰아 봐요. 단수를 걸면 왼쪽으로 도망갈 거예요. 구석에서 잡아요!", seq: [[4, 0], [1, 0], [0, 0]], goal: "capture", cap: 3, hint: "먼저 백돌 오른쪽을 막아 단수로 만들어요.", praise: "위쪽 구석에서도 잡았어요! 🧠" },
     ] },
     { id: "prob-house", em: "🏠", title: "집·눈·연결 문제", desc: "집을 완성하고 돌을 이어요", problems: [
       { size: 5, board: [".....", ".BBB.", ".B.B.", ".B.B.", "....."], say: "울타리를 완성해서 눈을 만들어 봐요!", seq: [[2, 3]], goal: "eye", eye: [2, 2], hint: "아래쪽 가운데 빈 곳을 채워요.", praise: "눈 완성! 가운데 빈 곳이 눈이에요 👁️" },
       { size: 5, board: [".....", "..W..", ".B.B.", "..W..", "....."], say: "백이 끊으려고 해요. 두 흑돌을 이어 봐요!", seq: [[2, 2]], goal: "connect", hint: "두 흑돌 사이를 이어요.", praise: "연결 성공! 끊기지 않았어요 🔗" },
-      { size: 5, board: [".....", ".WWW.", ".W.W.", ".W.W.", "....."], say: "백이 눈을 만들려고 해요. 울타리 빈 곳에 들어가 막아 봐요!", seq: [[2, 3]], goal: "point", hint: "백 울타리 아래쪽 빈 곳이에요.", praise: "상대 눈을 막았어요! 똑똑해요 🧠" },
+      { size: 5, board: [".....", ".WWW.", ".W.W.", ".W.W.", "....."], say: "백이 눈을 만들려고 해요. 울타리 빈 곳에 들어가 막아 봐요!", seq: [[2, 3]], alts: [[2, 2]], goal: "point", hint: "백 울타리 아래쪽 빈 곳이에요.", praise: "상대 눈을 막았어요! 똑똑해요 🧠" },
       { size: 7, board: [".......", ".BBBBB.", ".B.B.B.", ".BBWBB.", ".B...B.", ".BBBBB.", "......."], say: "내 집 안에 들어온 백돌을 잡아 봐요!", seq: [[3, 4]], goal: "capture", hint: "백돌 바로 아래가 마지막 숨구멍이에요.", praise: "집 안 백돌을 잡았어요! 🏠" },
-      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".BB.BB.", ".......", "......."], say: "집 문을 닫아서 큰 집을 완성해 봐요!", seq: [[3, 4]], goal: "house", house: [3, 2], hint: "아래쪽 울타리 빈 곳을 채워요.", praise: "큰 집 완성! 안쪽이 전부 내 집이에요 🏠" },
-      { size: 7, board: [".......", ".BBBBB.", ".B.B.B.", ".BB.BB.", ".BBBBB.", ".......", "......."], say: "한 수로 눈을 두 개 만들어 봐요! 가운데를 이어요.", seq: [[3, 3]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "가운데 빈 곳을 채우면 양쪽에 눈이 생겨요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".BB.BB.", ".......", "......."], say: "집 문을 닫아서 큰 집을 완성해 봐요!", seq: [[3, 4]], alts: [[3, 5]], goal: "house", house: [3, 2], houseSize: 6, hint: "아래쪽 울타리 빈 곳을 채워요.", praise: "큰 집 완성! 안쪽이 전부 내 집이에요 🏠" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".BB.BB.", ".BBBBB.", ".......", "......."], say: "한 수로 눈을 두 개 만들어 봐요! 가운데를 이어요.", seq: [[3, 2]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "가운데 빈 곳을 채우면 양쪽에 눈이 생겨요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+      { size: 5, board: ["BBB..", "B..B.", "B..B.", "BB.B.", "....."], say: "구석 집 문이 열렸어요. 닫아서 큰 집을 완성해 봐요!", seq: [[2, 3]], alts: [[2, 4]], goal: "house", house: [1, 1], houseSize: 4, hint: "아래쪽 울타리 빈 곳을 채워요.", praise: "구석 큰 집 완성! 🏠" },
+      { size: 5, board: [".....", ".....", ".WB..", ".B...", "....."], say: "흑돌 두 개가 대각선이에요. 백이 끊기 전에 사이를 이어 봐요!", seq: [[2, 3]], goal: "connect", hint: "두 흑돌 사이 빈 곳을 이어요.", praise: "연결 성공! 끊기지 않았어요 🔗" },
+      { size: 5, board: ["WW...", "W....", "WW...", ".....", "....."], say: "백이 구석에 눈을 만들려고 해요. 눈 자리에 들어가 막아 봐요!", seq: [[1, 1]], goal: "point", hint: "백돌로 둘러싸인 빈 곳이 눈 자리예요.", praise: "상대 눈을 막았어요! 똑똑해요 🧠" },
+      { size: 7, board: [".......", ".BBB...", ".B.B...", ".B.B...", ".B.B...", ".BBB...", "......."], say: "세로로 긴 집 가운데를 나눠서 눈을 두 개로 만들어 봐요!", seq: [[2, 3]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [2, 4]], hint: "가운데 빈 곳을 채우면 위아래에 눈이 생겨요.", praise: "세로 두 눈 완성! 절대 안 잡혀요 👁️👁️" },
+      { size: 7, board: [".......", ".BBBBB.", ".BWW.B.", ".BBBBB.", ".......", ".......", "......."], say: "내 집 안에 들어온 백돌 두 개를 잡아 봐요!", seq: [[4, 2]], goal: "capture", cap: 2, hint: "백돌 오른쪽이 마지막 숨구멍이에요.", praise: "집 안 백돌을 잡았어요! 🏠" },
+      { size: 7, board: ["..B.B..", ".B...B.", ".B...B.", ".BBBBB.", ".......", ".......", "......."], say: "집 위쪽 문이 열렸어요. 닫아서 큰 집을 완성해 봐요!", seq: [[3, 0]], goal: "house", house: [3, 1], houseSize: 6, hint: "위쪽 울타리 가운데 빈 곳을 채워요.", praise: "큰 집 완성! 안쪽이 전부 내 집이에요 🏠" },
     ] },
     { id: "prob-master", em: "👑", title: "고수 문제", desc: "축·패·두 눈, 세 수 앞을 봐요", problems: [
       { size: 7, board: [".......", "..BBBB.", "..BWWB.", "..B.WB.", "..BB.B.", "..BB.B.", "......."], say: "백돌 네 개를 두 수로 잡아 봐요. 왼쪽 빈 곳부터 막아요!", seq: [[3, 3], [4, 4], [4, 5]], goal: "capture", hint: "먼저 안쪽 빈 곳을 막아 단수로 만들어요.", praise: "네 개를 한 번에 잡았어요! 고수예요 👑" },
@@ -461,6 +486,12 @@
       { size: 5, board: [".....", ".BW..", "BW.W.", ".BW..", "....."], say: "패 싸움이에요! 먼저 백돌을 잡고, 백이 다른 곳에 두면 잡은 자리를 메워 이겨 봐요.", seq: [[2, 2], [3, 1], [1, 2]], goal: "connect", hint: "빈 곳에 두면 백돌 하나를 잡아요.", praise: "패를 이겼어요! 메우면 더는 못 되잡아요 🔁" },
       { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".B...B.", ".B.B.B.", ".......", "......."], say: "큰 집 문이 두 개 열렸어요. 왼쪽 문부터 닫아요. 백이 오른쪽으로 들어오면 단수를 걸어요!", seq: [[2, 4], [4, 4], [4, 5]], goal: "atari", hint: "들어온 백돌 아래쪽을 막아요.", praise: "들어온 백돌에 단수! 집을 지켰어요 🏠" },
       { size: 7, board: [".......", "..BBB..", "..BWWB.", "..BWWB.", "..B..B.", "..BB...", "......."], say: "마지막 문제! 백돌 다섯 개를 두 수로 잡아 봐요. 아래쪽 빈 곳부터 막아요!", seq: [[3, 4], [4, 4], [4, 5]], goal: "capture", hint: "단수를 걸면 백이 도망갈 곳이 하나뿐이에요.", praise: "다섯 개 잡기 성공! 바둑 고수 인정 👑" },
+      { size: 7, board: [".......", ".......", "....BB.", ".....WB", "......B", ".......", "......."], say: "축으로 몰아서 잡아 봐요! 왼쪽을 막아 단수, 도망가면 따라가서 또 단수예요.", seq: [[4, 3], [5, 4], [5, 5], [4, 4], [3, 4], [4, 5], [4, 6], [3, 5], [2, 5], [3, 6], [2, 6]], goal: "capture", cap: 6, hint: "계속 단수만 걸면 바둑판 끝에서 잡혀요.", praise: "축으로 여섯 개 잡기 성공! 대단해요 🪜" },
+      { size: 5, board: [".....", "..WB.", ".W.WB", "..WB.", "....."], say: "패 싸움이에요! 먼저 백돌을 잡고, 백이 다른 곳에 두면 잡은 자리를 메워 이겨 봐요.", seq: [[2, 2], [1, 1], [3, 2]], goal: "connect", hint: "빈 곳에 두면 백돌 하나를 잡아요.", praise: "패를 이겼어요! 메우면 더는 못 되잡아요 🔁" },
+      { size: 7, board: [".......", ".BBBBB.", ".B...B.", ".BB.BB.", "...W...", ".......", "......."], say: "두 눈을 만들어 살아 봐요. 백이 아래에서 들어오려고 해요. 먼저 문을 닫고 가운데를 나눠요!", seq: [[3, 3], [2, 4], [3, 2]], goal: "eye", eye: [2, 2], eyes: [[2, 2], [4, 2]], hint: "문 닫기 → 가운데 나누기 순서예요.", praise: "두 눈 완성! 이 돌들은 절대 안 잡혀요 👁️👁️" },
+      { size: 7, board: [".......", ".......", ".......", ".......", ".......", ".BBBB..", "..WWW.."], say: "아래쪽 백돌 세 개를 두 수로 잡아 봐요. 단수를 걸면 왼쪽으로 도망갈 거예요!", seq: [[5, 6], [1, 6], [0, 6]], goal: "capture", cap: 4, hint: "먼저 백돌 오른쪽을 막아 단수로 만들어요.", praise: "네 개를 한 번에 잡았어요! 고수예요 👑" },
+      { size: 7, board: ["...BB..", ".BBWW..", "B.BW.W.", ".BBWW..", "...BB..", ".......", "......."], say: "수상전이에요! 서로 숨구멍을 줄이는 싸움, 백 숨구멍부터 막아서 먼저 잡아 봐요.", seq: [[5, 1], [0, 1], [5, 3], [0, 3], [4, 2]], goal: "capture", cap: 5, hint: "백 바깥 숨구멍을 하나씩 막아요. 마지막은 안쪽이에요.", praise: "수상전 승리! 다섯 개를 잡았어요 👑" },
+      { size: 7, board: ["BBBBBBB", "BWWWWWB", "BW...WB", "BWWWWWB", "BBBBBBB", ".......", "......."], say: "마지막 문제! 백 집 급소는 가운데예요. 가운데부터 두고, 백이 막으면 반대쪽을 둬서 전부 잡아요!", seq: [[3, 2], [2, 2], [4, 2]], goal: "capture", cap: 13, hint: "백 집 안쪽 가운데 빈 곳이 급소예요.", praise: "급소를 찔러 열세 개 잡기 성공! 바둑 고수 인정 👑" },
     ] },
   ];
   var PROB_AGES = ['5~6살', '6~7살', '7~8살', '8~9살', '9~10살 도전'];
@@ -488,7 +519,8 @@
     deadPhase: false, deadSet: {}, finalDead: {},
     hint: null, preview: null, confirmAction: '', showTerritory: false,
     lesson: null, task: 0, wrong: 0, lessonState: null, lessonDone: false, tapFound: {},
-    probStage: null, probIdx: 0, probStep: 0, probWrong: 0, probState: null, probDone: false, probMsg: null, probBusy: false
+    probStage: null, probIdx: 0, probStep: 0, probWrong: 0, probState: null, probDone: false, probMsg: null, probBusy: false,
+    replay: null            /* 🔁 복기 {moves, states, idx, names, returnTo, finalDead, result} */
   };
   var aiTimer = null, animStart = 0, animCell = -1, rafId = 0;
 
@@ -504,7 +536,10 @@
       '.bd-rec{display:inline-block;background:#ff6b9d;color:#fff;border-radius:999px;' +
       'padding:1px 8px;font-size:.72rem;margin-left:6px;vertical-align:middle;white-space:nowrap;}' +
       '.bd-level{position:relative;}' +
-      '.bd-level-age{display:block;font-size:.68rem;opacity:.75;}';
+      '.bd-level-age{display:block;font-size:.68rem;opacity:.75;}' +
+      '.bd-replay .bd-board-wrap{width:min(96vw,540px,calc(100dvh - 400px));}' +
+      '.bd-replay-controls .gbtn{padding:9px 11px;font-size:.85rem;}' +
+      '.bd-result-replay{margin-top:12px;}';
     document.head.appendChild(st);
   })();
   /* 추천 급수: 아직 못 이긴 가장 낮은 급수 (다 이겼으면 최고 급수) */
@@ -594,17 +629,19 @@
   function stoneSound(capture) {
     if (U.tone) { U.tone(capture ? 520 : 190, 0, 0.07, 'triangle', 0.16); if (capture) U.tone(880, 0.07, 0.12, 'sine', 0.12); }
   }
-  function names() {
-    if (S.mode === 'duo') return { 1: CHARS[S.duoChars[0]] + ' 흑', 2: CHARS[S.duoChars[1]] + ' 백' };
-    var lv = LEVELS[S.level];
+  function namesFor(mode, level, myColor, duoChars) {
+    if (mode === 'duo') return { 1: CHARS[duoChars[0]] + ' 흑', 2: CHARS[duoChars[1]] + ' 백' };
+    var lv = LEVELS[Math.min(level || 0, LEVELS.length - 1)];
     var me = '나', ai = lv.em + ' ' + lv.kyu + '급 ' + lv.name;
-    return S.myColor === BLACK ? { 1: me + '(흑)', 2: ai + '(백)' } : { 1: ai + '(흑)', 2: me + '(백)' };
+    return myColor === BLACK ? { 1: me + '(흑)', 2: ai + '(백)' } : { 1: ai + '(흑)', 2: me + '(백)' };
   }
+  function names() { return namesFor(S.mode, S.level, S.myColor, S.duoChars); }
   function isAiTurn() { return S.mode === 'ai' && S.game && !S.over && S.game.turn !== S.myColor; }
 
   /* ── 진입/메뉴 ─────────────────────────────────── */
-  function open() { S.view = 'menu'; App.show('baduk'); render(); }
+  function open() { S.view = 'menu'; S.replay = null; App.show('baduk'); render(); }
   function back() {
+    if (S.view === 'replay') { exitReplay(); return; }
     persistGame();
     if (S.view === 'problem') { S.view = 'problems'; render(); }
     else if (S.view === 'play' || S.view === 'lesson' || S.view.indexOf('setup') === 0 || S.view === 'learn' || S.view === 'problems') { S.view = 'menu'; stopAi(); render(); }
@@ -623,6 +660,7 @@
       : S.view === 'problem' ? PROBLEMS[S.probStage].em + ' ' + PROBLEMS[S.probStage].title
       : S.view === 'setup-ai' ? '🤖 급수별 AI 대전'
       : S.view === 'setup-duo' ? '🤝 함께하기 바둑'
+      : S.view === 'replay' ? '🔁 대국 복기'
       : (S.mode === 'ai' ? '🤖 ' + LEVELS[S.level].kyu + '급 ' + LEVELS[S.level].name + '와 대결' : '🤝 둘이 바둑');
     if (S.view === 'menu') body.innerHTML = menuHtml();
     else if (S.view === 'learn') body.innerHTML = learnHtml();
@@ -632,6 +670,7 @@
     else if (S.view === 'setup-duo') body.innerHTML = setupDuoHtml();
     else if (S.view === 'lesson') { body.innerHTML = lessonHtml(); drawBoard(); }
     else if (S.view === 'play') { body.innerHTML = playHtml(); drawBoard(); }
+    else if (S.view === 'replay') { body.innerHTML = replayHtml(); drawBoard(); }
   }
   function menuHtml() {
     var lv = LEVELS[S.level];
@@ -641,7 +680,9 @@
         '<span class="bd-pick-t">이어서 하기</span><span class="bd-pick-d">' + savedSummary(d) + '</span></span>' +
         '<span class="bd-pick-badge">▶ 계속</span></button>' +
         '<button class="bd-pick" onclick="Baduk.askDiscardSaved()"><span class="bd-pick-em">↻</span><span class="bd-pick-main">' +
-        '<span class="bd-pick-t">새로 하기</span><span class="bd-pick-d">저장된 대국을 지우고 처음부터 골라요</span></span></button>' : '') +
+        '<span class="bd-pick-t">새로 하기</span><span class="bd-pick-d">저장된 대국을 지우고 처음부터 골라요</span></span></button>' +
+        '<button class="bd-pick" onclick="Baduk.startSavedReplay()"><span class="bd-pick-em">🔁</span><span class="bd-pick-main">' +
+        '<span class="bd-pick-t">저장된 대국 복기</span><span class="bd-pick-d">처음부터 한 수씩 넘겨 봐요 · 저장된 대국은 그대로예요</span></span></button>' : '') +
       '<div class="bd-hero"><span class="bd-hero-stones"><i class="bd-stone-b"></i><i class="bd-stone-w"></i></span>' +
       '<div><div class="bd-hero-t">집을 많이 만들면 이겨요!</div><div class="bd-hero-s">배운 단계 ' + learnDoneCount() + '/' + LESSONS.length +
       ' · AI 대결 ' + SD.badukGames + '판 · 이긴 판 ' + SD.badukAiWins + '판</div></div></div>' +
@@ -649,7 +690,7 @@
       '<span class="bd-pick-t">처음부터 배우기</span><span class="bd-pick-d">돌 놓기부터 집 세기까지, 눌러 보면서 배워요</span></span>' +
       '<span class="bd-pick-badge">' + learnDoneCount() + '/' + LESSONS.length + ' 완료</span></button>' +
       '<button class="bd-pick prob" onclick="Baduk.goProblems()"><span class="bd-pick-em">🧩</span><span class="bd-pick-main">' +
-      '<span class="bd-pick-t">바둑 문제</span><span class="bd-pick-d">따내기부터 축·패 고수 문제까지 실력 쑥쑥!</span></span>' +
+      '<span class="bd-pick-t">바둑 문제</span><span class="bd-pick-d">따내기부터 축·패 고수 문제까지 총 60문제, 실력 쑥쑥!</span></span>' +
       '<span class="bd-pick-badge">' + probDoneCount() + '/' + PROBLEMS.length + '단계</span></button>' +
       '<button class="bd-pick ai" onclick="Baduk.goSetupAi()"><span class="bd-pick-em">🤖</span><span class="bd-pick-main">' +
       '<span class="bd-pick-t">급수별 AI 대전</span><span class="bd-pick-d">30급 새싹부터 3급 바둑왕까지 단계별로 도전!</span></span>' +
@@ -830,7 +871,7 @@
         '<span class="bd-pick-d">' + st.desc + (locked ? ' · 앞 단계를 먼저 풀어 봐요' : (at > 0 && !stars ? ' · ' + (at + 1) + '번 문제부터 이어서' : '')) + '</span></span>' +
         '<span class="bd-lesson-stars">' + (stars ? '⭐'.repeat(stars) : (locked ? '🔒' : '▶')) + '</span></button>';
     }).join('');
-    return '<div class="bd-menu"><div class="bd-tip">흑돌 차례예요. 정답인 곳을 눌러 봐요. 틀려도 괜찮아요, 힌트가 있어요 😊</div>' + rows + '</div>';
+    return '<div class="bd-menu"><div class="bd-tip">흑돌 차례예요. 단계마다 12문제! 정답인 곳을 눌러 봐요. 틀려도 괜찮아요, 힌트가 있어요 😊</div>' + rows + '</div>';
   }
   function startProbStage(i, restart) {
     var st = PROBLEMS[i];
@@ -1027,7 +1068,9 @@
           '<button class="gbtn gb" onclick="Baduk.resumeGame()">↩ 다시 두기</button>' +
           '<button class="gbtn go" onclick="Baduk.restartGame()">↻ 새로 하기</button>'
         : S.over
-        ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button><button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
+        ? '<button class="gbtn gpk" onclick="Baduk.rematch()">🔄 한 판 더</button>' +
+          '<button class="gbtn gyd" onclick="Baduk.startReplay()">🔁 복기하기</button>' +
+          '<button class="gbtn gb" onclick="Baduk.open()">메뉴</button>'
         : '<button class="gbtn gb" onclick="Baduk.undo()" ' + (S.undoStack.length && !S.busy ? '' : 'disabled title="아직 무를 수가 없어요"') + '>↩ 무르기' + (S.undoStack.length ? '' : ' (아직 없어요)') + '</button>' +
           (hintBtn ? '<button class="gbtn gyd" onclick="Baduk.showHint()" ' + (S.busy ? 'disabled' : '') + '>💡 힌트</button>' : '') +
           '<button class="gbtn gg" onclick="Baduk.doPass()" ' + (S.busy ? 'disabled' : '') + '>✋ 패스</button>' +
@@ -1053,7 +1096,8 @@
         Math.abs(r.diff).toFixed(1).replace('.0', '') + '집 차이로 이겼어요!';
     }
     return '<div class="bd-result"><div class="bd-result-card"><div class="bd-result-t">' + esc(title) + '</div>' +
-      '<div class="bd-result-s">' + sub + '</div><div class="bd-result-praise">둘 다 최고예요! 👏</div></div></div>';
+      '<div class="bd-result-s">' + sub + '</div><div class="bd-result-praise">둘 다 최고예요! 👏</div>' +
+      '<button class="gbtn gyd bd-result-replay" onclick="Baduk.startReplay()">🔁 처음부터 복기하기</button></div></div>';
   }
   function rematch() { if (S.mode === 'ai') startAi(); else startDuo(); }
   function refreshPlay() { render(); var mv = $('bd-moves'); if (mv) mv.scrollLeft = mv.scrollWidth; }
@@ -1235,10 +1279,109 @@
     }
   }
 
+  /* ── 🔁 대국 복기 ────────────────────────────────
+     수순을 처음부터 다시 두어 수마다의 판을 미리 만든다. 접바둑 돌은
+     0수 화면에 보이고, 패스·기권도 한 수로 표시한다. 복기 중에는
+     바둑판을 눌러도 착수되지 않는다(tap이 replay를 처리하지 않음). */
+  function buildReplay(moves, size, handicap) {
+    var g = createGame(size, { handicap: handicap || 0 });
+    var states = [g], list = [];
+    for (var i = 0; i < moves.length; i++) {
+      var m = moves[i], r;
+      if (m.pass) r = pass(g, m.color);
+      else if (m.resign) { g = resign(g, m.color); g.lastMove = -1; r = { state: g }; }
+      else r = play(g, m.color, m.x, m.y);
+      if (!r.state) break; /* 깨진 수순이면 여기까지만 복기 */
+      g = r.state;
+      list.push({ color: m.color, x: m.x, y: m.y, pass: !!m.pass, resign: !!m.resign,
+        captured: r.captured ? r.captured.length : 0 });
+      states.push(g);
+    }
+    return { moves: list, states: states };
+  }
+  function startReplay() {
+    if (!S.game || !S.game.moves.length) { App.showTip('🔁', '복기할 수순이 없어요.'); return; }
+    stopAi();
+    var built = buildReplay(S.game.moves, S.game.size, S.game.handicap);
+    S.replay = { moves: built.moves, states: built.states, idx: 0, size: S.game.size,
+      handicap: S.game.handicap, names: names(), returnTo: 'play',
+      finalDead: S.finalDead || {}, result: S.result };
+    S.hint = null; S.preview = null; S.view = 'replay';
+    render();
+  }
+  function startSavedReplay() {
+    var d = savedGame();
+    if (!d || !d.moves.length) { App.showTip('🔁', '복기할 저장된 대국이 없어요.'); return; }
+    stopAi();
+    var built = buildReplay(d.moves, d.size, d.handicap || 0);
+    var dead = {};
+    if (d.deadPhase) (d.dead || []).forEach(function (i) { dead[i] = true; });
+    S.replay = { moves: built.moves, states: built.states, idx: 0, size: d.size,
+      handicap: d.handicap || 0,
+      names: namesFor(d.mode, d.level, d.myColor === WHITE ? WHITE : BLACK,
+        Array.isArray(d.duoChars) && d.duoChars.length === 2 ? d.duoChars : [0, 1]),
+      returnTo: 'menu', finalDead: dead, result: null };
+    S.hint = null; S.preview = null; S.view = 'replay';
+    render();
+  }
+  function replayTo(i) {
+    if (!S.replay) return;
+    var total = S.replay.moves.length;
+    S.replay.idx = Math.max(0, Math.min(total, i));
+    var st = S.replay.states[S.replay.idx];
+    animCell = st.lastMove; animStart = Date.now();
+    stoneSound(false);
+    render();
+  }
+  function replayGo(delta) { if (S.replay) replayTo(S.replay.idx + delta); }
+  function exitReplay() {
+    var to = S.replay ? S.replay.returnTo : 'menu';
+    S.replay = null;
+    S.view = to;
+    render();
+  }
+  function replayHtml() {
+    var rp = S.replay, st = rp.states[rp.idx], total = rp.moves.length, nm = rp.names;
+    var last = rp.idx > 0 ? rp.moves[rp.idx - 1] : null;
+    var desc = !last
+      ? (rp.handicap >= 2 ? '접바둑 ' + rp.handicap + '점부터 시작해요.' : '빈 바둑판이에요.') + ' ▶ 다음을 눌러 한 수씩 봐요!'
+      : rp.idx + '수 · ' + nm[last.color] + (last.pass ? ' 패스했어요 ✋'
+        : last.resign ? ' 기권했어요 🏳'
+        : ' ' + coordName(rp.size, last.x, last.y) + '에 뒀어요' +
+          (last.captured ? ' · 돌 ' + last.captured + '개 잡았어요 🎯' : ''));
+    var nextTxt = rp.idx < total
+      ? '다음은 ' + nm[rp.moves[rp.idx].color] + ' 차례예요'
+      : '마지막 수까지 봤어요 🎉';
+    var from = Math.max(0, Math.min(rp.idx - 5, total - 11));
+    var list = rp.moves.slice(from, from + 11).map(function (m, k) {
+      var n = from + k + 1;
+      var t = n + '.' + (m.color === BLACK ? '⚫' : '⚪') +
+        (m.pass ? '패스' : m.resign ? '기권' : coordName(rp.size, m.x, m.y));
+      return n === rp.idx ? '【' + t + '】' : t;
+    }).join('  ');
+    var turnColor = rp.idx < total ? rp.moves[rp.idx].color : 0;
+    return '<div class="bd-play bd-replay">' +
+      '<div class="bd-status">' +
+      '<span class="bd-player' + (turnColor === BLACK ? ' turn' : '') + '"><i class="bd-stone-b sm"></i><span class="bd-pname">' + esc(nm[1]) + '</span><b>잡음 ' + st.captures[1] + '</b></span>' +
+      '<span class="bd-turn">🔁 ' + rp.idx + ' / ' + total + '수</span>' +
+      '<span class="bd-player' + (turnColor === WHITE ? ' turn' : '') + '"><i class="bd-stone-w sm"></i><span class="bd-pname">' + esc(nm[2]) + '</span><b>잡음 ' + st.captures[2] + '</b></span></div>' +
+      '<div class="bd-msg">' + esc(desc) + '<br>' + esc(nextTxt) + ' · 복기 중에는 돌을 놓을 수 없어요</div>' +
+      '<div class="bd-board-wrap"><canvas id="bd-canvas" class="bd-canvas" onclick="Baduk.tap(event)"></canvas></div>' +
+      '<div class="bd-controls bd-replay-controls">' +
+      '<button class="gbtn gb" onclick="Baduk.replayTo(0)" ' + (rp.idx === 0 ? 'disabled title="이미 처음이에요"' : '') + '>⏮ 처음</button>' +
+      '<button class="gbtn gb" onclick="Baduk.replayGo(-1)" ' + (rp.idx === 0 ? 'disabled title="이미 처음이에요"' : '') + '>◀ 이전</button>' +
+      '<button class="gbtn gpk" onclick="Baduk.replayGo(1)" ' + (rp.idx >= total ? 'disabled title="이미 마지막 수예요"' : '') + '>다음 ▶</button>' +
+      '<button class="gbtn gb" onclick="Baduk.replayTo(' + total + ')" ' + (rp.idx >= total ? 'disabled title="이미 마지막 수예요"' : '') + '>끝 ⏭</button>' +
+      '<button class="gbtn go" onclick="Baduk.exitReplay()">' + (rp.returnTo === 'play' ? '↩ 결과로' : '↩ 메뉴로') + '</button>' +
+      '</div>' +
+      '<div class="bd-moves">' + (from > 0 ? '… ' : '') + esc(list) + (from + 11 < total ? ' …' : '') + '</div></div>';
+  }
+
   /* ── 바둑판 그리기 ─────────────────────────────── */
   function currentBoard() {
     if (S.view === 'lesson') return S.lessonState;
     if (S.view === 'problem') return S.probState;
+    if (S.view === 'replay' && S.replay) return S.replay.states[S.replay.idx];
     return S.game;
   }
   function drawBoard() {
@@ -1282,8 +1425,10 @@
       }
     }
     /* 집 표시 (종국 확정 후에는 죽은 돌을 뺀 계가 기준) */
-    if (S.view === 'play' && S.showTerritory && S.game) {
-      var sc = S.result && S.result.owner ? S.result : score(S.game);
+    var replayEnd = S.view === 'replay' && S.replay && S.replay.idx >= S.replay.moves.length;
+    if ((S.view === 'play' && S.showTerritory && S.game) || (replayEnd && S.replay.result && S.replay.result.owner)) {
+      var sc = S.view === 'replay' ? S.replay.result
+        : (S.result && S.result.owner ? S.result : score(S.game));
       for (var t = 0; t < size * size; t++) {
         if (!sc.owner[t] || st.board[t] !== EMPTY) continue;
         var tx = pad + (t % size) * cell, ty = pad + ((t / size) | 0) * cell;
@@ -1308,7 +1453,8 @@
       var x = pad + (j % size) * cell, y = pad + ((j / size) | 0) * cell;
       var scale = 1;
       if (j === animCell && now - animStart < 200) scale = 0.6 + 0.4 * ((now - animStart) / 200);
-      var isDead = S.view === 'play' && ((S.deadPhase && S.deadSet[j]) || S.finalDead[j]);
+      var isDead = (S.view === 'play' && ((S.deadPhase && S.deadSet[j]) || S.finalDead[j])) ||
+        (replayEnd && S.replay.finalDead && S.replay.finalDead[j]);
       if (isDead) ctx.globalAlpha = 0.45;
       stone(ctx, x, y, cell * 0.48 * scale, st.board[j]);
       if (isDead) {
@@ -1375,7 +1521,7 @@
     else if (S.view === 'play') playTap(x, y);
   }
   window.addEventListener('resize', function () {
-    if (S.view === 'play' || S.view === 'lesson' || S.view === 'problem') drawBoard();
+    if (S.view === 'play' || S.view === 'lesson' || S.view === 'problem' || S.view === 'replay') drawBoard();
   });
 
   App.openBaduk = open;
@@ -1401,6 +1547,8 @@
     tap: tap, undo: undo, showHint: showHint,
     doPass: function () { doPass(false); }, doResign: doResign, countScore: countScore,
     confirmDead: confirmDead, resumeGame: resumeGame, speakDead: speakDead,
+    startReplay: startReplay, startSavedReplay: startSavedReplay,
+    replayGo: replayGo, replayTo: replayTo, exitReplay: exitReplay,
     _qa: function () {
       return {
         view: S.view, mode: S.mode, level: LEVELS[S.level].kyu, over: S.over, busy: S.busy,
@@ -1412,10 +1560,12 @@
         captures: S.game ? { black: S.game.captures[1], white: S.game.captures[2] } : null,
         lesson: S.lesson, task: S.task, learnDone: learnDoneCount(),
         probStage: S.probStage, probIdx: S.probIdx, probDone: probDoneCount(),
+        probTotal: PROBLEMS.reduce(function (a, st) { return a + st.problems.length; }, 0),
+        replay: S.replay ? { idx: S.replay.idx, total: S.replay.moves.length, returnTo: S.replay.returnTo } : null,
         save: { games: SD.badukGames, wins: SD.badukAiWins, duo: SD.badukDuo }
       };
     },
-    _tapCell: function (x, y) { if (S.view === 'lesson') lessonTap(x, y); else if (S.view === 'problem') problemTap(x, y); else playTap(x, y); },
+    _tapCell: function (x, y) { if (S.view === 'lesson') lessonTap(x, y); else if (S.view === 'problem') problemTap(x, y); else if (S.view === 'play') playTap(x, y); },
     _engine: Engine, _lessons: LESSONS, _levels: LEVELS, _problems: PROBLEMS
   };
 })();

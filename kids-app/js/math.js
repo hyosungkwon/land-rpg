@@ -5,7 +5,8 @@
    오늘의 15분 코스는 개념→문제 12개→틀린 문제 복습→마무리로 자동 구성되며
    중간에 나가도 자동 저장(App.Resume)으로 이어서 할 수 있다.
    진도·별·연속 학습일은 kidsapp4 세이브의 mathStudy 필드에 저장한다(예전 세이브 호환).
-   9단계: 📕 오답 노트(틀린 문제 모아 복습, 맞히면 제거) · 📚 학습 기록(부모용) · 모양/규칙/시계 조작형 보강 */
+   9단계: 📕 오답 노트(틀린 문제 모아 복습, 맞히면 제거) · 📚 학습 기록(부모용) · 모양/규칙/시계 조작형 보강
+   v18: 도형 이동·대칭·합동·입체도형·전개도 SVG 조작형 문제, 오답 유형 태그·유형별 복습 */
 (function () {
   'use strict';
 
@@ -50,8 +51,10 @@
     });
     return out;
   }
-  /* 문제 객체: {q, visual, ans, choices[4], explain} */
-  function mk(q, ans, wrongs, explain, visual) {
+  /* 문제 객체: {q, visual, ans, choices[4], explain}
+     extra(선택): {visualSvg, choiceSvg{보기라벨:SVG}, tag, meta} — 도형 조작형 문제용.
+     ans/choices는 기존과 같은 문자열이라 세이브·오답 노트 형식이 그대로 유지된다. */
+  function mk(q, ans, wrongs, explain, visual, extra) {
     ans = String(ans);
     var seen = {}, list = [ans];
     seen[ans] = 1;
@@ -67,7 +70,9 @@
     }
     var k = 1;
     while (list.length < 4) { var f = ans + '·' + k; if (!seen[f]) { seen[f] = 1; list.push(f); } k++; }
-    return { q: q, visual: visual || '', ans: ans, choices: Util.shuffle(list), explain: explain || '' };
+    var out = { q: q, visual: visual || '', ans: ans, choices: Util.shuffle(list), explain: explain || '' };
+    if (extra) for (var ek in extra) if (Object.prototype.hasOwnProperty.call(extra, ek)) out[ek] = extra[ek];
+    return out;
   }
 
   var SHAPES = [
@@ -370,8 +375,12 @@
       case 'concept': { /* 개념 확인 문제 은행 opt.bank */
         var bank = CONCEPT_BANKS[opt.bank] || [];
         var item = pick(bank);
-        return mk(item[0], item[1], item[2], item[3], item[4] || '');
+        return mk(item[0], item[1], item[2], item[3], item[4] || '', { tag: tagForBank(opt.bank, item[0]) });
       }
+      case 'geoMove': return geoMove(diff);        /* 평면도형의 이동: 결과/움직임 고르기 */
+      case 'geoSym': return geoSym(diff);          /* 합동과 대칭: 축·완성·합동 고르기 */
+      case 'geoSolid': return geoSolid(diff);      /* 각기둥·각뿔: 입체 모양·전개도 */
+      case 'geoCylinder': return geoCylinder(diff); /* 원기둥·원뿔·구: 모양·전개도 */
       case 'rule': {
         var type = ri(3);
         var s0, sStep, seqN = [];
@@ -522,6 +531,8 @@
           '소수점 아래 자리 수를 세어 찍으면 ' + ans + '예요.');
       }
       case 'cuboid': {
+        /* 직육면체·부피 단원에도 전개도 조작형을 섞는다(겉넓이 이해와 연결) */
+        if (Math.random() < (opt.volume ? 0.2 : 0.35)) return geoNetQuestion(diff);
         if (diff === 0) {
           var part = pick([['면', 6], ['모서리', 12], ['꼭짓점', 8]]);
           return mk('직육면체의 ' + part[0] + '은(는) 몇 개일까요?', part[1], numWrongs(part[1], 2),
@@ -693,6 +704,610 @@
     ]
   };
 
+  /* ══════════ 🏷️ 오답 유형 태그 ══════════
+     오답마다 단원/연산 종류 태그를 붙여 유형별 복습·부모 기록에 쓴다.
+     예전 오답(태그 없음)은 단원 id와 문제 글자로 유형을 추정해 채운다. */
+  var TAG_LABELS = {
+    add: '덧셈', sub: '뺄셈', mul: '곱셈', div: '나눗셈', mixed: '혼합 계산',
+    fraction: '분수', decimal: '소수', number: '수와 자리값', geometry: '평면도형',
+    area: '둘레·넓이', 'geo-move': '도형 이동', 'geo-symmetry': '대칭',
+    'geo-congruent': '합동', 'geo-solid': '입체도형', 'geo-net': '전개도',
+    measure: '측정·단위', time: '시계·시간', graph: '표·그래프', average: '평균',
+    pattern: '규칙 찾기', ratio: '비·백분율', chance: '가능성', etc: '기타'
+  };
+  function tagLabel(tag) { return TAG_LABELS[tag] || TAG_LABELS.etc; }
+  function tagForBank(bank, qText) {
+    if (bank === 'move') return 'geo-move';
+    if (bank === 'symmetry') return /합동|포개어/.test(qText || '') ? 'geo-congruent' : 'geo-symmetry';
+    if (bank === 'cylinder') return 'geo-solid';
+    if (bank === 'chance') return 'chance';
+    return 'geometry';
+  }
+  function tagForUnitKind(kind, opt, qText) {
+    opt = opt || {}; qText = qText || '';
+    switch (kind) {
+      case 'addsub': return qText.indexOf('−') >= 0 ? 'sub' : 'add';
+      case 'mulIntro': case 'gugu': case 'mul': return 'mul';
+      case 'div': return 'div';
+      case 'mixed': return 'mixed';
+      case 'fracIntro': case 'fracAddSame': case 'fracReduce': case 'fracAddDiff':
+      case 'fracMul': case 'fracDiv': return 'fraction';
+      case 'decAdd': case 'decMul': case 'decDiv': case 'mixedFracDec': return 'decimal';
+      case 'count': case 'order': case 'compareNum': case 'makeNum': case 'place':
+      case 'bignum': case 'factor': case 'round': return 'number';
+      case 'shape': case 'polygon': case 'angle': case 'circle': return 'geometry';
+      case 'area': case 'circleArea': return 'area';
+      case 'geoMove': return 'geo-move';
+      case 'geoSym': return /합동/.test(qText) ? 'geo-congruent' : 'geo-symmetry';
+      case 'geoSolid': case 'geoCylinder': case 'cuboid': case 'prism': return 'geo-solid';
+      case 'compareUnit': case 'length': case 'unitConv': return 'measure';
+      case 'clock': case 'timeCalc': return 'time';
+      case 'graph': return 'graph';
+      case 'graphPct': case 'ratio': case 'proportion': return 'ratio';
+      case 'average': return 'average';
+      case 'pattern': case 'rule': case 'correspond': return 'pattern';
+      case 'concept': return tagForBank(opt.bank, qText);
+      default: return 'etc';
+    }
+  }
+  /* 예전 오답 데이터에서 유형 추정: 단원 → 문제 글자 순으로 본다 */
+  function inferWrongTag(w) {
+    if (!w || typeof w !== 'object') return 'etc';
+    if (w.tag && TAG_LABELS[w.tag]) return w.tag;
+    var unit = w.unitId ? unitOf(w.unitId) : null;
+    if (unit) {
+      var t = tagForUnitKind(unit.kind, unit.opt, w.q || '');
+      /* 도형 단원의 예전 개념 문제도 글자로 세분한다(정답에만 단어가 있는 경우 포함) */
+      var qt = String(w.q || '') + ' ' + String(w.ans || '');
+      if (/전개도/.test(qt)) return 'geo-net';
+      if (/합동|포개어/.test(qt)) return 'geo-congruent';
+      if (/대칭/.test(qt)) return 'geo-symmetry';
+      return t;
+    }
+    var q = String(w.q || '') + ' ' + String(w.ans || '');
+    if (/전개도/.test(q)) return 'geo-net';
+    if (/합동/.test(q)) return 'geo-congruent';
+    if (/대칭/.test(q)) return 'geo-symmetry';
+    if (/뒤집|돌리|밀기|거울/.test(q)) return 'geo-move';
+    if (/각기둥|각뿔|원기둥|원뿔|직육면체|입체/.test(q)) return 'geo-solid';
+    if (/\d+\s*\/\s*\d+/.test(q)) return 'fraction';
+    if (q.indexOf('×') >= 0) return 'mul';
+    if (q.indexOf('÷') >= 0) return 'div';
+    if (q.indexOf('%') >= 0) return 'ratio';
+    if (/몇 시|시계|시간은 몇 분/.test(q)) return 'time';
+    if (q.indexOf('+') >= 0) return 'add';
+    if (q.indexOf('−') >= 0 || /\d\s*-\s*\d/.test(q)) return 'sub';
+    return 'etc';
+  }
+  /* 오답 목록 마이그레이션: 새 필드만 채우고 기존 값은 건드리지 않는다 */
+  function migrateWrongs(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    list.forEach(function (w) {
+      if (!w || typeof w !== 'object' || w.q == null || w.ans == null) return;
+      if (!w.key) w.key = String(w.q) + '|' + String(w.ans);
+      if (!Array.isArray(w.choices) || !w.choices.length) w.choices = [String(w.ans)];
+      if (typeof w.explain !== 'string') w.explain = '';
+      if (typeof w.visual !== 'string') w.visual = '';
+      if (typeof w.tries !== 'number' || w.tries < 1) w.tries = 1;
+      w.tag = inferWrongTag(w);
+      w.tagLabel = tagLabel(w.tag);
+      out.push(w);
+    });
+    return out;
+  }
+  function wrongTypeCounts(list) {
+    var by = {}, order = [];
+    migrateWrongs(list || []).forEach(function (w) {
+      if (!by[w.tag]) { by[w.tag] = { tag: w.tag, label: w.tagLabel, count: 0 }; order.push(by[w.tag]); }
+      by[w.tag].count++;
+    });
+    return order.sort(function (a, b) { return b.count - a.count || (a.label < b.label ? -1 : 1); });
+  }
+
+  /* ══════════ 🔷 도형 조작형 문제 (SVG) ══════════
+     도형은 좌표로 정의하고 이동·대칭·합동·전개도를 좌표 계산으로 만들어
+     정답이 계산으로 보장된다. 보기 라벨(ㄱㄴㄷㄹ)은 섞은 뒤에 붙여
+     라벨 자체가 정답 힌트가 되지 않게 한다. */
+  var GEO_LABELS = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'];
+  var GEO_SHAPES = [
+    { name: '깃발', pts: [[28, 84], [28, 16], [74, 30], [28, 46]], dot: [36, 30] },
+    /* 화살표는 위아래 대칭이라 흰 점을 축에서 벗어나게 둬 뒤집기/돌리기를 구분한다 */
+    { name: '화살표', pts: [[14, 38], [54, 38], [54, 18], [86, 50], [54, 82], [54, 62], [14, 62]], dot: [30, 45] },
+    { name: 'ㄴ자', pts: [[24, 14], [46, 14], [46, 64], [80, 64], [80, 86], [24, 86]], dot: [35, 30] },
+    { name: '계단', pts: [[14, 86], [14, 64], [38, 64], [38, 42], [62, 42], [62, 20], [86, 20], [86, 86]], dot: [26, 75] },
+    { name: '삼각형', pts: [[22, 84], [34, 18], [84, 84]], dot: [40, 68] }
+  ];
+  function r1(v) { return Math.round(v * 10) / 10; }
+  function scalePts(pts, s) { return pts.map(function (p) { return [r1(50 + (p[0] - 50) * s), r1(50 + (p[1] - 50) * s)]; }); }
+  function scalePt(p, s) { return [r1(50 + (p[0] - 50) * s), r1(50 + (p[1] - 50) * s)]; }
+  function ptsSig(pts) {
+    return pts.map(function (p) { return r1(p[0]) + ',' + r1(p[1]); }).sort().join(' ');
+  }
+  function xformPt(p, op) {
+    var x = p[0], y = p[1];
+    switch (op) {
+      case 'slideR': return [x + 16, y];
+      case 'slideL': return [x - 16, y];
+      case 'slideU': return [x, y - 16];
+      case 'slideD': return [x, y + 16];
+      case 'flipH': return [100 - x, y];
+      case 'flipV': return [x, 100 - y];
+      case 'rot90': return [100 - y, x];
+      case 'rot180': return [100 - x, 100 - y];
+      case 'rot270': return [y, 100 - x];
+      default: return [x, y];
+    }
+  }
+  function xformPts(pts, ops) {
+    var out = pts;
+    (Array.isArray(ops) ? ops : [ops]).forEach(function (op) {
+      out = out.map(function (p) { return xformPt(p, op); });
+    });
+    return out.map(function (p) { return [r1(p[0]), r1(p[1])]; });
+  }
+  var OP_LABEL = {
+    slideR: '오른쪽으로 밀기', slideL: '왼쪽으로 밀기', slideU: '위쪽으로 밀기', slideD: '아래쪽으로 밀기',
+    flipH: '좌우로 뒤집기', flipV: '위아래로 뒤집기',
+    rot90: '시계 방향으로 90° 돌리기', rot180: '180° 돌리기', rot270: '시계 방향으로 270° 돌리기'
+  };
+  function opCategory(op) {
+    return op.indexOf('slide') === 0 ? '밀기' : op.indexOf('flip') === 0 ? '뒤집기' : '돌리기';
+  }
+  function ptsAttr(pts, dx, dy) {
+    return pts.map(function (p) { return r1(p[0] + (dx || 0)) + ',' + r1(p[1] + (dy || 0)); }).join(' ');
+  }
+  /* 도형 한 개 SVG. extra는 축 점선·화살표 같은 덧그림 문자열 */
+  function svgPoly(pts, dot, fill, maxW, extra) {
+    return '<svg viewBox="0 0 100 100" style="width:100%;max-width:' + (maxW || 84) + 'px;height:auto;display:block;margin:0 auto" role="img" aria-label="도형 그림">' +
+      '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>' +
+      '<polygon points="' + ptsAttr(pts) + '" fill="' + (fill || '#ffd93d') + '" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+      (dot ? '<circle cx="' + r1(dot[0]) + '" cy="' + r1(dot[1]) + '" r="4.5" fill="#fff" stroke="#14532d" stroke-width="2.5"/>' : '') +
+      (extra || '') + '</svg>';
+  }
+  /* 보기 그림 4개짜리 문제: 섞은 뒤 ㄱㄴㄷㄹ 라벨을 붙인다 */
+  function mkSvgChoice(qText, items, explain, visualSvg, tag, meta) {
+    var shuffled = Util.shuffle(items.slice());
+    var choiceSvg = {}, ans = '', wrongs = [], choiceMeta = {};
+    shuffled.forEach(function (it, i) {
+      var label = GEO_LABELS[i];
+      choiceSvg[label] = it.svg;
+      if (it.meta !== undefined) choiceMeta[label] = it.meta;
+      if (it.ok) ans = label; else wrongs.push(label);
+    });
+    if (meta) meta.choice = choiceMeta;
+    var q = mk(qText, ans, wrongs, explain, '', { visualSvg: visualSvg || '', choiceSvg: choiceSvg, tag: tag, meta: meta || null });
+    q.choices = GEO_LABELS.slice(0, items.length); /* 보기 순서는 ㄱㄴㄷㄹ 고정, 정답 위치만 무작위 */
+    return q;
+  }
+
+  /* ── 평면도형의 이동 ── */
+  function geoMove(diff) {
+    var sh = pick(GEO_SHAPES);
+    var base = scalePts(sh.pts, 0.72), dot = scalePt(sh.dot, 0.72);
+    var type = pick(diff === 0 ? ['result', 'result', 'name']
+      : diff === 1 ? ['result', 'result', 'result', 'name']
+      : ['result', 'result', 'double', 'name']);
+    if (type === 'name') {
+      var ops = diff === 0 ? ['slideR', 'flipH', 'rot90'] : ['slideU', 'flipV', 'rot180', 'flipH', 'rot90'];
+      var op = pick(ops), after = xformPts(base, op), afterDot = xformPts([dot], op)[0];
+      var visual = '<svg viewBox="0 0 220 100" style="width:100%;max-width:260px;height:auto;display:block;margin:0 auto" role="img" aria-label="움직이기 전과 후">' +
+        '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/><rect x="122" y="2" width="96" height="96" rx="14" fill="#fff8e1"/>' +
+        '<polygon points="' + ptsAttr(base) + '" fill="#ffd93d" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+        '<circle cx="' + dot[0] + '" cy="' + dot[1] + '" r="4.5" fill="#fff" stroke="#14532d" stroke-width="2.5"/>' +
+        '<text x="110" y="60" font-size="26" text-anchor="middle" fill="#ffffff">→</text>' +
+        '<polygon points="' + ptsAttr(after, 120, 0) + '" fill="#ffb74d" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+        '<circle cx="' + (afterDot[0] + 120) + '" cy="' + afterDot[1] + '" r="4.5" fill="#fff" stroke="#14532d" stroke-width="2.5"/></svg>';
+      var cat = opCategory(op);
+      return mk('왼쪽 도형이 오른쪽처럼 움직였어요. 어떻게 움직인 걸까요?', cat,
+        ['밀기', '뒤집기', '돌리기', '늘리기'].filter(function (x) { return x !== cat; }),
+        OP_LABEL[op] + '를 했어요. 그래서 「' + cat + '」예요. 모양과 크기는 그대로예요.', '',
+        { visualSvg: visual, tag: 'geo-move', meta: { t: 'move-name', base: base, dot: dot, after: after, op: op } });
+    }
+    var opPool = diff === 0 ? ['slideR', 'slideL', 'slideU', 'flipH', 'rot90']
+      : diff === 1 ? ['slideR', 'slideL', 'slideU', 'slideD', 'flipH', 'flipV', 'rot90', 'rot180']
+      : ['flipH', 'flipV', 'rot90', 'rot180', 'rot270', 'slideR', 'slideD'];
+    var seq = [pick(opPool)], label = OP_LABEL[seq[0]];
+    if (type === 'double') {
+      seq = [pick(['flipH', 'flipV']), pick(['rot90', 'rot270'])];
+      label = OP_LABEL[seq[0]] + '를 한 뒤 ' + OP_LABEL[seq[1]];
+    }
+    var correct = xformPts(base, seq), correctDot = xformPts([dot], seq)[0];
+    var seen = {}; seen[ptsSig(correct)] = 1;
+    var items = [{ svg: svgPoly(correct, correctDot, '#ffb74d', 84), ok: true, meta: correct }];
+    var candOps = Util.shuffle(['slideR', 'slideL', 'slideU', 'slideD', 'flipH', 'flipV', 'rot90', 'rot180', 'rot270', 'same']
+      .filter(function (o) { return seq.indexOf(o) < 0; }));
+    if (type === 'double') candOps = [seq[1], seq[0]].concat(candOps);
+    for (var i = 0; i < candOps.length && items.length < 4; i++) {
+      var cand = xformPts(base, candOps[i]);
+      if (seen[ptsSig(cand)]) continue;
+      seen[ptsSig(cand)] = 1;
+      items.push({ svg: svgPoly(cand, xformPts([dot], candOps[i])[0], '#ffb74d', 84), ok: false, meta: cand });
+    }
+    var hint = seq[0] === 'flipH' ? '<line x1="50" y1="4" x2="50" y2="96" stroke="#e53935" stroke-width="2.5" stroke-dasharray="6 5"/>'
+      : seq[0] === 'flipV' ? '<line x1="4" y1="50" x2="96" y2="50" stroke="#e53935" stroke-width="2.5" stroke-dasharray="6 5"/>'
+      : seq[0].indexOf('rot') === 0 ? '<text x="84" y="24" font-size="22" text-anchor="middle" fill="#e53935">↻</text>'
+      : '<text x="84" y="24" font-size="20" text-anchor="middle" fill="#e53935">' +
+        ({ slideR: '→', slideL: '←', slideU: '↑', slideD: '↓' })[seq[0]] + '</text>';
+    return mkSvgChoice(sh.name + ' 도형을 ' + label + '를 하면 어떤 모습일까요? 흰 점의 자리도 살펴봐요.',
+      items,
+      label + '를 하면 흰 점이 정답 그림의 자리로 가요. 모양과 크기는 변하지 않아요.',
+      svgPoly(base, dot, '#ffd93d', 124, hint), 'geo-move',
+      { t: 'move', base: base, dot: dot, ops: seq });
+  }
+
+  /* ── 합동과 대칭 ── */
+  var SYM_SHAPES = [
+    { name: '이등변삼각형', pts: [[50, 14], [84, 84], [16, 84]], axis: 'v' },
+    { name: '사다리꼴', pts: [[32, 24], [68, 24], [86, 80], [14, 80]], axis: 'v' },
+    { name: '연 모양', pts: [[50, 10], [78, 42], [50, 90], [22, 42]], axis: 'v' },
+    { name: '하트', pts: [[50, 88], [18, 54], [14, 32], [28, 16], [50, 30], [72, 16], [86, 32], [82, 54]], axis: 'v' },
+    { name: '화살표', pts: [[14, 38], [54, 38], [54, 18], [88, 50], [54, 82], [54, 62], [14, 62]], axis: 'h' }
+  ];
+  var AXIS_LINES = {
+    v: [50, 4, 50, 96], h: [4, 50, 96, 50], d1: [6, 6, 94, 94], d2: [94, 6, 6, 94],
+    vOff: [32, 4, 32, 96], hOff: [4, 32, 96, 32]
+  };
+  function reflectLinePt(p, line) {
+    var x = p[0], y = p[1];
+    switch (line) {
+      case 'v': return [100 - x, y];
+      case 'h': return [x, 100 - y];
+      case 'd1': return [y, x];
+      case 'd2': return [100 - y, 100 - x];
+      case 'vOff': return [64 - x, y];
+      case 'hOff': return [x, 64 - y];
+      default: return [x, y];
+    }
+  }
+  function isSymmetryAxis(pts, line) {
+    return ptsSig(pts.map(function (p) { return reflectLinePt(p, line); })) === ptsSig(pts);
+  }
+  function axisSvg(pts, line) {
+    var L = AXIS_LINES[line];
+    return svgPoly(pts, null, '#a5d6a7', 110,
+      '<line x1="' + L[0] + '" y1="' + L[1] + '" x2="' + L[2] + '" y2="' + L[3] +
+      '" stroke="#e53935" stroke-width="3" stroke-dasharray="7 5"/>');
+  }
+  var HALVES = [
+    [[50, 12], [28, 28], [40, 44], [24, 62], [50, 88]],
+    [[50, 16], [20, 16], [20, 44], [36, 44], [36, 70], [50, 70]],
+    [[50, 14], [34, 34], [18, 30], [26, 58], [42, 66], [50, 84]]
+  ];
+  function regularPts(n, r) {
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var a = -Math.PI / 2 + i * 2 * Math.PI / n;
+      pts.push([r1(50 + r * Math.cos(a)), r1(50 + r * Math.sin(a))]);
+    }
+    return pts;
+  }
+  function geoSym(diff) {
+    var type = pick(diff === 0 ? ['axis', 'complete', 'congruent', 'bank']
+      : diff === 1 ? ['axis', 'complete', 'congruent', 'axisCount', 'bank']
+      : ['axis', 'complete', 'congruent', 'axisCount', 'point', 'bank']);
+    if (type === 'bank') {
+      var item = pick(CONCEPT_BANKS.symmetry);
+      return mk(item[0], item[1], item[2], item[3], item[4] || '', { tag: tagForBank('symmetry', item[0]) });
+    }
+    if (type === 'axis') {
+      var sh = pick(SYM_SHAPES);
+      var items = [{ svg: axisSvg(sh.pts, sh.axis), ok: true, meta: sh.axis }];
+      var lines = Util.shuffle(Object.keys(AXIS_LINES).filter(function (l) { return l !== sh.axis; }));
+      for (var i = 0; i < lines.length && items.length < 4; i++) {
+        if (isSymmetryAxis(sh.pts, lines[i])) continue; /* 우연히 대칭축인 선은 오답으로 쓰지 않는다 */
+        items.push({ svg: axisSvg(sh.pts, lines[i]), ok: false, meta: lines[i] });
+      }
+      return mkSvgChoice(sh.name + ' 그림에서 빨간 점선이 대칭축인 것을 골라요. 점선을 따라 접으면 완전히 겹쳐야 해요.',
+        items, '대칭축을 따라 접으면 양쪽이 완전히 겹쳐요. 다른 점선은 접으면 어긋나요.',
+        '', 'geo-symmetry', { t: 'axis', pts: sh.pts, name: sh.name });
+    }
+    if (type === 'complete') {
+      var left = pick(HALVES);
+      var mirror = left.map(function (p) { return [100 - p[0], p[1]]; });
+      var rot = left.map(function (p) { return [100 - p[0], 100 - p[1]]; });
+      var dy = left[0][1] < 30 ? 14 : -14;
+      var shifted = mirror.map(function (p) { return [p[0], Math.max(4, Math.min(96, p[1] + dy))]; });
+      var bent = mirror.map(function (p, j) { return j === 2 ? [Math.min(94, p[0] + 14), p[1]] : p.slice(); });
+      function fullSvg(right) {
+        return '<svg viewBox="0 0 100 100" style="width:100%;max-width:84px;height:auto;display:block;margin:0 auto" role="img" aria-label="대칭 도형 보기">' +
+          '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>' +
+          '<polygon points="' + ptsAttr(left) + '" fill="#ffd93d" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+          '<polygon points="' + ptsAttr(right) + '" fill="#ffb74d" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+          '<line x1="50" y1="4" x2="50" y2="96" stroke="#e53935" stroke-width="2.5" stroke-dasharray="6 5"/></svg>';
+      }
+      var visual = '<svg viewBox="0 0 100 100" style="width:100%;max-width:124px;height:auto;display:block;margin:0 auto" role="img" aria-label="반쪽 도형">' +
+        '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>' +
+        '<polygon points="' + ptsAttr(left) + '" fill="#ffd93d" stroke="#14532d" stroke-width="3" stroke-linejoin="round"/>' +
+        '<line x1="50" y1="4" x2="50" y2="96" stroke="#e53935" stroke-width="2.5" stroke-dasharray="6 5"/>' +
+        '<text x="74" y="58" font-size="30" text-anchor="middle" fill="#90a4ae">?</text></svg>';
+      return mkSvgChoice('빨간 점선을 따라 접으면 왼쪽 반쪽과 완전히 겹치도록, 오른쪽 반쪽을 완성한 그림은?',
+        [{ svg: fullSvg(mirror), ok: true, meta: mirror },
+         { svg: fullSvg(rot), ok: false, meta: rot },
+         { svg: fullSvg(shifted), ok: false, meta: shifted },
+         { svg: fullSvg(bent), ok: false, meta: bent }],
+        '오른쪽 반쪽은 왼쪽을 거울에 비춘 모습이어야 접었을 때 겹쳐요.',
+        visual, 'geo-symmetry', { t: 'complete', left: left });
+    }
+    if (type === 'congruent') {
+      var base = scalePts(pick(GEO_SHAPES).pts, 0.72);
+      var shapeDot = null;
+      var okOp = pick(diff === 0 ? ['rot180', 'slideR', 'flipH'] : ['flipH', 'flipV', 'rot90', 'rot270']);
+      var okPts = xformPts(base, okOp);
+      var big = scalePts(base, diff === 2 ? 1.16 : 1.24);
+      var small = scalePts(base, diff === 2 ? 0.86 : 0.78);
+      var other = scalePts(pick(GEO_SHAPES.filter(function (s) { return ptsSig(scalePts(s.pts, 0.72)) !== ptsSig(base); })).pts, 0.72);
+      return mkSvgChoice('위 도형과 모양과 크기가 똑같은 도형(합동인 도형)을 골라요. 뒤집거나 돌린 것도 괜찮아요.',
+        [{ svg: svgPoly(okPts, shapeDot, '#a5d6a7', 84), ok: true, meta: okPts },
+         { svg: svgPoly(big, shapeDot, '#a5d6a7', 84), ok: false, meta: big },
+         { svg: svgPoly(small, shapeDot, '#a5d6a7', 84), ok: false, meta: small },
+         { svg: svgPoly(other, shapeDot, '#a5d6a7', 84), ok: false, meta: other }],
+        '합동인 도형은 포개면 완전히 겹쳐요. 크기가 다르거나 모양이 다르면 합동이 아니에요.',
+        svgPoly(base, shapeDot, '#ffd93d', 118), 'geo-congruent', { t: 'congruent', base: base });
+    }
+    if (type === 'axisCount') {
+      var table = [
+        { name: '정삼각형', pts: regularPts(3, 38), count: 3 },
+        { name: '정사각형', pts: regularPts(4, 38), count: 4 },
+        { name: '정오각형', pts: regularPts(5, 38), count: 5 },
+        { name: '직사각형', pts: [[18, 28], [82, 28], [82, 72], [18, 72]], count: 2 },
+        { name: '이등변삼각형', pts: [[50, 14], [84, 84], [16, 84]], count: 1 }
+      ];
+      var t = pick(table);
+      return mk('이 ' + t.name + '의 대칭축은 몇 개일까요?', t.count + '개',
+        [1, 2, 3, 4, 5, 6].filter(function (n) { return n !== t.count; }).slice(0, 3)
+          .map(function (n) { return n + '개'; }),
+        t.name + '은(는) 접어서 겹치는 선이 ' + t.count + '개예요.', '',
+        { visualSvg: svgPoly(t.pts, null, '#a5d6a7', 124), tag: 'geo-symmetry',
+          meta: { t: 'axisCount', name: t.name, count: t.count, pts: t.pts } });
+    }
+    /* point: 점대칭도형 고르기 */
+    var pointShapes = [
+      [[20, 72], [36, 28], [80, 28], [64, 72]],
+      [[28, 20], [72, 20], [72, 42], [56, 42], [56, 58], [72, 58], [72, 80], [28, 80], [28, 58], [44, 58], [44, 42], [28, 42]]
+    ];
+    var nonPoint = [
+      [[50, 14], [84, 84], [16, 84]],
+      [[32, 24], [68, 24], [86, 80], [14, 80]],
+      [[50, 10], [78, 42], [50, 90], [22, 42]],
+      [[22, 84], [34, 18], [84, 84]]
+    ];
+    var okShape = pick(pointShapes);
+    var wrongShapes = Util.shuffle(nonPoint).slice(0, 3);
+    var pItems = [{ svg: svgPoly(okShape, null, '#ce93d8', 84), ok: true, meta: okShape }]
+      .concat(wrongShapes.map(function (p) { return { svg: svgPoly(p, null, '#ce93d8', 84), ok: false, meta: p }; }));
+    return mkSvgChoice('180° 돌리면 처음과 똑같이 겹치는 도형(점대칭도형)을 골라요.',
+      pItems, '점대칭도형은 중심을 기준으로 180° 돌리면 처음 모습과 겹쳐요.',
+      '', 'geo-symmetry', { t: 'point' });
+  }
+
+  /* ── 입체도형 그리기·전개도 ── */
+  function svgSolid(kind, maxW) {
+    var head = '<svg viewBox="0 0 100 100" style="width:100%;max-width:' + (maxW || 84) +
+      'px;height:auto;display:block;margin:0 auto" role="img" aria-label="입체도형 그림">' +
+      '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>';
+    var F = '#ffd93d', S = '#ffb74d', T = '#fff176', LN = ' stroke="#14532d" stroke-width="3" stroke-linejoin="round"';
+    function poly(pts, fill) { return '<polygon points="' + ptsAttr(pts) + '" fill="' + fill + '"' + LN + '/>'; }
+    var body = '';
+    if (kind === 'cube' || kind === 'cuboid' || kind === 'sqPrism') {
+      var w = kind === 'cuboid' ? 52 : 42, x = kind === 'cuboid' ? 16 : 24, y = 36, h = 42, dx = 18, dy = -16;
+      body = poly([[x, y], [x + dx, y + dy], [x + w + dx, y + dy], [x + w, y]], T) +
+        poly([[x + w, y], [x + w + dx, y + dy], [x + w + dx, y + h + dy], [x + w, y + h]], S) +
+        poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], F);
+    } else if (kind === 'triPrism' || kind === 'pentPrism') {
+      var front = kind === 'triPrism' ? [[20, 78], [20, 30], [54, 78]]
+        : regularPts(5, 26).map(function (p) { return [p[0] - 14, p[1] + 6]; });
+      var back = front.map(function (p) { return [p[0] + 28, p[1] - 16]; });
+      body = '';
+      for (var i = 0; i < front.length; i++) {
+        var j = (i + 1) % front.length;
+        body += poly([front[i], front[j], back[j], back[i]], i % 2 ? S : T);
+      }
+      body += poly(front, F);
+    } else if (kind === 'sqPyramid') {
+      body = poly([[20, 76], [62, 76], [84, 56], [42, 56]], T) +
+        poly([[52, 16], [20, 76], [62, 76]], F) + poly([[52, 16], [62, 76], [84, 56]], S);
+    } else if (kind === 'triPyramid') {
+      body = poly([[18, 80], [84, 80], [52, 58]], T) +
+        poly([[52, 18], [18, 80], [84, 80]], F) +
+        '<line x1="52" y1="18" x2="52" y2="58" stroke="#14532d" stroke-width="2.5"/>' +
+        '<line x1="52" y1="58" x2="18" y2="80" stroke="#14532d" stroke-width="2.5"/>' +
+        '<line x1="52" y1="58" x2="84" y2="80" stroke="#14532d" stroke-width="2.5"/>';
+    } else if (kind === 'cylinder') {
+      body = '<rect x="28" y="26" width="44" height="48" fill="' + F + '"/>' +
+        '<line x1="28" y1="26" x2="28" y2="74" stroke="#14532d" stroke-width="3"/>' +
+        '<line x1="72" y1="26" x2="72" y2="74" stroke="#14532d" stroke-width="3"/>' +
+        '<ellipse cx="50" cy="74" rx="22" ry="9" fill="' + S + '" stroke="#14532d" stroke-width="3"/>' +
+        '<ellipse cx="50" cy="26" rx="22" ry="9" fill="' + T + '" stroke="#14532d" stroke-width="3"/>';
+    } else if (kind === 'cone') {
+      body = poly([[50, 14], [24, 74], [76, 74]], F) +
+        '<ellipse cx="50" cy="74" rx="26" ry="9" fill="' + S + '" stroke="#14532d" stroke-width="3"/>';
+    } else if (kind === 'sphere') {
+      body = '<circle cx="50" cy="50" r="32" fill="' + F + '" stroke="#14532d" stroke-width="3"/>' +
+        '<ellipse cx="50" cy="50" rx="32" ry="11" fill="none" stroke="#14532d" stroke-width="2" stroke-dasharray="5 4"/>' +
+        '<ellipse cx="50" cy="50" rx="11" ry="32" fill="none" stroke="#14532d" stroke-width="2"/>';
+    }
+    return head + body + '</svg>';
+  }
+  var SOLID_NAMES = {
+    cube: '정육면체', cuboid: '직육면체', sqPrism: '사각기둥', triPrism: '삼각기둥',
+    pentPrism: '오각기둥', triPyramid: '삼각뿔', sqPyramid: '사각뿔',
+    cylinder: '원기둥', cone: '원뿔', sphere: '구'
+  };
+  /* 정육면체 전개도 접기: 각 칸이 향하는 방향(법선)을 구한다.
+     겹치는 면이 생기거나 끊어져 있으면 전개도가 아니다. */
+  function cubeNetNormals(cells) {
+    if (!Array.isArray(cells) || cells.length !== 6) return null;
+    var key = function (c) { return c[0] + ',' + c[1]; };
+    var cellSet = {}; cells.forEach(function (c) { cellSet[key(c)] = c; });
+    if (Object.keys(cellSet).length !== 6) return null;
+    var neg = function (v) { return [-v[0], -v[1], -v[2]]; };
+    var cross = function (a, b) {
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    };
+    var start = cells[0];
+    var info = {}; info[key(start)] = { n: [0, 0, 1], u: [0, -1, 0] };
+    var queue = [start], seenNormals = { '0,0,1': 1 };
+    while (queue.length) {
+      var c = queue.shift(), cur = info[key(c)], r = cross(cur.n, cur.u);
+      var dirs = [
+        { d: [1, 0], n: r, u: cur.u }, { d: [-1, 0], n: neg(r), u: cur.u },
+        { d: [0, -1], n: cur.u, u: neg(cur.n) }, { d: [0, 1], n: neg(cur.u), u: cur.n }
+      ];
+      for (var i = 0; i < dirs.length; i++) {
+        var nc = [c[0] + dirs[i].d[0], c[1] + dirs[i].d[1]], nk = key(nc);
+        if (!cellSet[nk]) continue;
+        if (info[nk]) {
+          if (info[nk].n.join(',') !== dirs[i].n.join(',')) return null;
+          continue;
+        }
+        if (seenNormals[dirs[i].n.join(',')]) return null; /* 두 면이 같은 자리로 겹침 */
+        seenNormals[dirs[i].n.join(',')] = 1;
+        info[nk] = { n: dirs[i].n, u: dirs[i].u };
+        queue.push(nc);
+      }
+    }
+    return Object.keys(info).length === 6 ? info : null;
+  }
+  function cubeNetValid(cells) { return !!cubeNetNormals(cells); }
+  var NET_CANDIDATES = [
+    [[1, 0], [0, 1], [1, 1], [2, 1], [3, 1], [1, 2]],
+    [[0, 0], [1, 0], [2, 0], [3, 0], [1, 1], [2, -1]],
+    [[0, 0], [0, 1], [1, 1], [2, 1], [2, 2], [3, 2]],
+    [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2]],
+    [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+    [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0]],
+    [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1]],
+    [[0, 0], [1, 0], [2, 0], [1, 1], [2, 1], [3, 1]],
+    [[0, 0], [0, 1], [0, 2], [1, 2], [1, 3], [1, 4]],
+    [[1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [1, 2]]
+  ];
+  function transformCells(cells) {
+    var mode = ri(4), flip = Math.random() < 0.5;
+    var out = cells.map(function (c) {
+      var x = c[0], y = c[1], t;
+      for (var i = 0; i < mode; i++) { t = x; x = -y; y = t; }
+      if (flip) x = -x;
+      return [x, y];
+    });
+    var minX = Math.min.apply(null, out.map(function (c) { return c[0]; }));
+    var minY = Math.min.apply(null, out.map(function (c) { return c[1]; }));
+    return out.map(function (c) { return [c[0] - minX, c[1] - minY]; });
+  }
+  function svgNet(cells, symbols, maxW) {
+    var maxX = Math.max.apply(null, cells.map(function (c) { return c[0]; }));
+    var maxY = Math.max.apply(null, cells.map(function (c) { return c[1]; }));
+    var size = Math.min(24, 84 / Math.max(maxX + 1, maxY + 1));
+    var ox = (100 - size * (maxX + 1)) / 2, oy = (100 - size * (maxY + 1)) / 2;
+    var rects = cells.map(function (c, i) {
+      var x = ox + c[0] * size, y = oy + c[1] * size;
+      return '<rect x="' + r1(x) + '" y="' + r1(y) + '" width="' + r1(size) + '" height="' + r1(size) +
+        '" fill="' + (i % 2 ? '#ffe082' : '#ffd93d') + '" stroke="#14532d" stroke-width="2.5"/>' +
+        (symbols && symbols[i]
+          ? '<text x="' + r1(x + size / 2) + '" y="' + r1(y + size / 2 + size * 0.22) +
+            '" font-size="' + r1(size * 0.62) + '" text-anchor="middle" fill="#14532d">' + symbols[i] + '</text>'
+          : '');
+    }).join('');
+    return '<svg viewBox="0 0 100 100" style="width:100%;max-width:' + (maxW || 84) +
+      'px;height:auto;display:block;margin:0 auto" role="img" aria-label="전개도 그림">' +
+      '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>' + rects + '</svg>';
+  }
+  /* 전개도 문제: 접으면 정육면체 / 마주 보는 면 */
+  function geoNetQuestion(diff) {
+    var valid = NET_CANDIDATES.filter(cubeNetValid);
+    var invalid = NET_CANDIDATES.filter(function (c) { return !cubeNetValid(c); });
+    if (diff >= 1 && Math.random() < 0.5) {
+      var cells = transformCells(pick(valid));
+      var symbols = Util.shuffle(['●', '▲', '■', '★', '♥', '◆']);
+      var normals = cubeNetNormals(cells);
+      var askIdx = ri(6);
+      var askN = normals[cells[askIdx][0] + ',' + cells[askIdx][1]].n;
+      var oppIdx = -1;
+      cells.forEach(function (c, i) {
+        var n = normals[c[0] + ',' + c[1]].n;
+        if (n[0] === -askN[0] && n[1] === -askN[1] && n[2] === -askN[2]) oppIdx = i;
+      });
+      var wrongSyms = symbols.filter(function (s, i) { return i !== oppIdx && i !== askIdx; }).slice(0, 3);
+      return mk('정육면체 전개도예요. ' + symbols[askIdx] + ' 면과 마주 보는 면의 기호는?',
+        symbols[oppIdx], wrongSyms,
+        '접으면 ' + symbols[askIdx] + ' 면의 반대쪽에 ' + symbols[oppIdx] + ' 면이 와요. 마주 보는 면은 전개도에서 붙어 있지 않아요.', '',
+        { visualSvg: svgNet(cells, symbols, 156), tag: 'geo-net',
+          meta: { t: 'cube-opposite', cells: cells, symbols: symbols, askIdx: askIdx, oppIdx: oppIdx } });
+    }
+    var okCells = transformCells(pick(valid));
+    var wrongCells = Util.shuffle(invalid).slice(0, 3).map(transformCells);
+    var items = [{ svg: svgNet(okCells, null, 84), ok: true, meta: okCells }]
+      .concat(wrongCells.map(function (c) { return { svg: svgNet(c, null, 84), ok: false, meta: c }; }));
+    return mkSvgChoice('접으면 정육면체가 되는 전개도를 골라요. 면이 6개이고 겹치지 않아야 해요.',
+      items, '정답 전개도는 접으면 여섯 면이 겹치지 않고 정육면체가 돼요. 다른 그림은 면이 겹치거나 모자라요.',
+      '', 'geo-net', { t: 'cube-net' });
+  }
+  function solidIdentify(kinds, tag) {
+    var kind = pick(kinds);
+    var wrongKinds = Util.shuffle(kinds.filter(function (k) { return k !== kind; })).slice(0, 3);
+    if (Math.random() < 0.5) {
+      return mk('이 입체도형의 이름은?', SOLID_NAMES[kind],
+        wrongKinds.map(function (k) { return SOLID_NAMES[k]; }),
+        '이 도형은 ' + SOLID_NAMES[kind] + '이에요. 밑면과 옆면의 모양을 살펴봐요.', '',
+        { visualSvg: svgSolid(kind, 132), tag: tag, meta: { t: 'solid-id', kind: kind } });
+    }
+    var items = [{ svg: svgSolid(kind, 84), ok: true, meta: kind }]
+      .concat(wrongKinds.map(function (k) { return { svg: svgSolid(k, 84), ok: false, meta: k }; }));
+    return mkSvgChoice(SOLID_NAMES[kind] + ' 모양을 골라요.', items,
+      SOLID_NAMES[kind] + '은(는) 정답 그림처럼 생겼어요.', '', tag, { t: 'solid-name', kind: kind });
+  }
+  /* ── 각기둥과 각뿔 ── */
+  function geoSolid(diff) {
+    var type = pick(diff === 0 ? ['id', 'id', 'net', 'count']
+      : ['id', 'id', 'net', 'count', 'count']);
+    if (type === 'count') return gen('prism', {}, diff);
+    if (type === 'net') return geoNetQuestion(diff);
+    /* 사각기둥 그림은 직육면체와 닮아 같은 보기 묶음에 넣지 않는다(구분 불가 방지) */
+    return solidIdentify(['triPrism', 'sqPrism', 'pentPrism', 'triPyramid', 'sqPyramid'], 'geo-solid');
+  }
+  /* ── 원기둥·원뿔·구 ── */
+  function svgRoundNet(kind) {
+    var head = '<svg viewBox="0 0 100 100" style="width:100%;max-width:84px;height:auto;display:block;margin:0 auto" role="img" aria-label="전개도 보기">' +
+      '<rect x="2" y="2" width="96" height="96" rx="14" fill="#f4fbf4"/>';
+    var LN = ' stroke="#14532d" stroke-width="3" stroke-linejoin="round"';
+    var body = '';
+    if (kind === 'cylinder') {
+      body = '<circle cx="50" cy="18" r="13" fill="#fff176"' + LN + '/>' +
+        '<rect x="24" y="34" width="52" height="34" fill="#ffd93d"' + LN + '/>' +
+        '<circle cx="50" cy="84" r="13" fill="#ffb74d"' + LN + '/>';
+    } else if (kind === 'cone') {
+      body = '<path d="M50 62 L22 26 A40 40 0 0 1 78 26 Z" fill="#ffd93d"' + LN + '/>' +
+        '<circle cx="50" cy="82" r="13" fill="#ffb74d"' + LN + '/>';
+    } else if (kind === 'cubeNet') {
+      return svgNet([[1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [1, 3]], null, 84);
+    } else { /* prismNet: 직사각형 + 삼각형 2개 */
+      body = '<polygon points="50,8 36,30 64,30" fill="#fff176"' + LN + '/>' +
+        '<rect x="28" y="30" width="44" height="38" fill="#ffd93d"' + LN + '/>' +
+        '<polygon points="50,92 36,68 64,68" fill="#ffb74d"' + LN + '/>';
+    }
+    return head + body + '</svg>';
+  }
+  function geoCylinder(diff) {
+    var type = pick(diff === 0 ? ['id', 'id', 'net', 'bank'] : ['id', 'net', 'net', 'bank']);
+    if (type === 'bank') {
+      var item = pick(CONCEPT_BANKS.cylinder);
+      return mk(item[0], item[1], item[2], item[3], item[4] || '', { tag: 'geo-solid' });
+    }
+    if (type === 'net') {
+      var kind = pick(['cylinder', 'cone']);
+      var kinds = ['cylinder', 'cone', 'cubeNet', 'prismNet'];
+      var items = kinds.map(function (k) {
+        return { svg: svgRoundNet(k), ok: k === kind, meta: k };
+      });
+      return mkSvgChoice(SOLID_NAMES[kind] + '의 전개도를 골라요.', items,
+        kind === 'cylinder'
+          ? '원기둥 전개도는 직사각형 옆면에 원 두 개가 붙어 있어요.'
+          : '원뿔 전개도는 부채꼴 옆면에 원 한 개가 붙어 있어요.',
+        '', 'geo-net', { t: 'round-net', kind: kind });
+    }
+    return solidIdentify(['cylinder', 'cone', 'sphere', 'cube'], 'geo-solid');
+  }
+
   /* ══════════ 학년별 단원 (2022 개정 교육과정 취지) ══════════
      concept: 개념 카드 2장 [제목, 설명]. 예제는 생성기로 따라 풀기를 만든다. */
   function U(name, em, kind, opt, c1, c2) {
@@ -745,7 +1360,7 @@
       U('큰 수', '🌏', 'bignum', {}, ['만·억', '10000이 1만, 1만이 10000개면 1억이에요. 네 자리씩 끊어 읽어요.'], ['큰 수의 자리값', '자리가 하나 올라갈 때마다 값은 10배가 돼요.']),
       U('각도', '📐', 'angle', {}, ['예각·직각·둔각', '90°보다 작으면 예각, 90°는 직각, 90°보다 크면 둔각이에요.'], ['삼각형 각의 합', '삼각형 세 각을 모두 더하면 항상 180°예요.']),
       U('곱셈과 나눗셈', '✖️', 'mul', { level: 2 }, ['두 자리 × 두 자리', '23×14는 23×10과 23×4를 더해요.'], ['세 자리 ÷ 두 자리', '몫을 어림하고 곱해서 확인하며 나눠요.']),
-      U('평면도형의 이동', '🪞', 'concept', { bank: 'move' }, ['밀기·뒤집기·돌리기', '도형을 밀거나 뒤집거나 돌려도 모양과 크기는 변하지 않아요.'], ['움직인 모습 상상하기', '거울에 비친 모습은 좌우가 바뀌어요.']),
+      U('평면도형의 이동', '🪞', 'geoMove', {}, ['밀기·뒤집기·돌리기', '도형을 밀거나 뒤집거나 돌려도 모양과 크기는 변하지 않아요.'], ['움직인 모습 상상하기', '거울에 비친 모습은 좌우가 바뀌어요.']),
       U('막대그래프', '📊', 'graph', {}, ['막대로 나타내요', '막대가 길수록 개수가 많아요. 눈금 한 칸의 크기를 봐요.'], ['그래프 읽고 해석하기', '가장 많은 항목과 차이를 그래프에서 찾아요.']),
       U('규칙 찾기', '🔍', 'rule', {}, ['수의 배열 규칙', '2, 4, 6, 8…은 2씩 커지는 규칙이에요.'], ['규칙으로 다음 수 찾기', '얼마씩 커지는지, 몇 배가 되는지 살펴봐요.']),
       U('분수의 덧셈과 뺄셈', '🍕', 'fracAddSame', {}, ['분모가 같은 분수', '분모는 그대로, 분자끼리 더하고 빼요.'], ['약분해서 간단히', '답이 나오면 분자와 분모를 같은 수로 나눠 간단히 해요.']),
@@ -763,14 +1378,14 @@
       U('다각형의 둘레와 넓이', '📐', 'area', {}, ['둘레와 넓이', '둘레는 테두리 길이, 넓이는 덮인 면의 크기예요.'], ['넓이 구하는 식', '직사각형은 가로×세로, 삼각형은 밑변×높이÷2예요.']),
       U('수의 범위와 어림하기', '🎯', 'round', {}, ['올림·버림·반올림', '필요에 따라 수를 어림해서 나타내요.'], ['반올림 규칙', '구하려는 자리 아래 숫자가 5 이상이면 올리고, 4 이하면 버려요.']),
       U('분수의 곱셈', '✖️', 'fracMul', {}, ['분수 × 자연수', '분자에 자연수를 곱해요.'], ['분수 × 분수', '분자는 분자끼리, 분모는 분모끼리 곱해요.']),
-      U('합동과 대칭', '🦋', 'concept', { bank: 'symmetry' }, ['합동', '모양과 크기가 같아 포개어지는 두 도형은 합동이에요.'], ['선대칭·점대칭', '접어 겹치면 선대칭, 180° 돌려 겹치면 점대칭이에요.']),
+      U('합동과 대칭', '🦋', 'geoSym', {}, ['합동', '모양과 크기가 같아 포개어지는 두 도형은 합동이에요.'], ['선대칭·점대칭', '접어 겹치면 선대칭, 180° 돌려 겹치면 점대칭이에요.']),
       U('소수의 곱셈', '🔢', 'decMul', {}, ['소수 × 자연수', '자연수처럼 곱하고 소수점을 맞춰 찍어요.'], ['소수 × 소수', '소수점 아래 자리 수를 모두 세어 찍어요.']),
       U('직육면체', '🧊', 'cuboid', {}, ['면·모서리·꼭짓점', '직육면체는 면 6개, 모서리 12개, 꼭짓점 8개예요.'], ['겉넓이', '여섯 면의 넓이를 모두 더하면 겉넓이예요.']),
       U('평균과 가능성', '📊', 'average', {}, ['평균 구하기', '모두 더한 뒤 개수로 나누면 평균이에요.'], ['가능성 말하기', '확실해요, 반반이에요, 불가능해요로 나타내요.'])
     ] },
     { g: 6, name: '초등 6학년', em: '🎓', units: [
       U('분수의 나눗셈', '➗', 'fracDiv', {}, ['분수 ÷ 자연수', '분모에 자연수를 곱해요.'], ['분수로 나누기', '나누는 분수를 뒤집어 곱하면 돼요.']),
-      U('각기둥과 각뿔', '🏛️', 'prism', {}, ['각기둥', '두 밑면이 합동이고 옆면이 직사각형인 입체도형이에요.'], ['각뿔', '밑면이 하나이고 옆면이 삼각형인 입체도형이에요.']),
+      U('각기둥과 각뿔', '🏛️', 'geoSolid', {}, ['각기둥', '두 밑면이 합동이고 옆면이 직사각형인 입체도형이에요.'], ['각뿔', '밑면이 하나이고 옆면이 삼각형인 입체도형이에요.']),
       U('소수의 나눗셈', '🔢', 'decDiv', {}, ['소수 ÷ 자연수', '소수점 자리를 맞춰 나눠요.'], ['소수 ÷ 소수', '두 수에 같은 수를 곱해 자연수 나눗셈으로 바꿔요.']),
       U('비와 비율', '⚖️', 'ratio', {}, ['비와 비율', '두 양을 비교하는 것이 비, 기준량에 대한 비교하는 양이 비율이에요.'], ['백분율', '비율에 100을 곱하면 %로 나타낼 수 있어요.']),
       U('여러 가지 그래프', '📊', 'graphPct', {}, ['띠그래프·원그래프', '전체를 100%로 보고 각 항목의 비율을 나타내요.'], ['백분율로 개수 구하기', '전체 개수에 백분율을 곱하면 항목의 개수를 알 수 있어요.']),
@@ -778,7 +1393,7 @@
       U('분수와 소수의 혼합 계산', '🧮', 'mixedFracDec', {}, ['분수를 소수로', '분자를 분모로 나누면 소수가 돼요.'], ['계산 순서 지키기', '괄호, 곱셈·나눗셈, 덧셈·뺄셈 순서를 지켜요.']),
       U('비례식과 비례배분', '⚖️', 'proportion', {}, ['비례식', '비율이 같은 두 비를 등식으로 나타낸 것이 비례식이에요.'], ['비례배분', '주어진 비대로 전체를 나누는 것이 비례배분이에요.']),
       U('원의 넓이', '⭕', 'circleArea', {}, ['원주율 3.14', '원주 ÷ 지름은 항상 약 3.14예요.'], ['원의 넓이', '원의 넓이 = 반지름 × 반지름 × 3.14예요.']),
-      U('원기둥·원뿔·구', '🥫', 'concept', { bank: 'cylinder' }, ['원기둥과 원뿔', '밑면이 원인 입체도형이에요. 원뿔은 꼭짓점이 1개!'], ['구', '중심에서 겉면까지 거리가 모두 같은 입체도형이에요.'])
+      U('원기둥·원뿔·구', '🥫', 'geoCylinder', {}, ['원기둥과 원뿔', '밑면이 원인 입체도형이에요. 원뿔은 꼭짓점이 1개!'], ['구', '중심에서 겉면까지 거리가 모두 같은 입체도형이에요.'])
     ] }
   ];
   GRADES.forEach(function (gr) {
@@ -795,7 +1410,12 @@
     }
     return null;
   }
-  function genForUnit(unit, diff) { return gen(unit.kind, unit.opt, diff); }
+  function genForUnit(unit, diff) {
+    var q = gen(unit.kind, unit.opt, diff);
+    if (!q.tag || !TAG_LABELS[q.tag]) q.tag = tagForUnitKind(unit.kind, unit.opt, q.q);
+    q.tagLabel = tagLabel(q.tag);
+    return q;
+  }
 
   /* ══════════ 진도 저장 ══════════ */
   function MS() {
@@ -808,6 +1428,7 @@
     if (!m.days || typeof m.days !== 'object') m.days = {};
     if (typeof m.courseDone !== 'number') m.courseDone = 0;
     if (!Array.isArray(m.wrongs)) m.wrongs = [];   /* 📕 오답 노트 */
+    m.wrongs = migrateWrongs(m.wrongs);            /* 예전 오답에 유형 태그 채우기(새 필드만) */
     if (typeof m.lastStudy !== 'string') m.lastStudy = '';
     return m;
   }
@@ -842,14 +1463,30 @@
 
   /* ══════════ 📕 오답 노트 ══════════
      틀린 문제를 모아 두고, 오답 복습에서 맞히면 노트에서 뺀다. */
-  function wrongKey(q) { return q.q + '|' + q.ans; }
+  /* 그림 문제는 같은 질문·정답 라벨이어도 그림이 다르면 다른 오답으로 본다 */
+  function wrongKey(q) {
+    var base = q.q + '|' + q.ans;
+    var svg = (q.visualSvg || '') + (q.choiceSvg ? (q.choiceSvg[q.ans] || '') : '');
+    if (!svg) return base;
+    var h = 0;
+    for (var i = 0; i < svg.length; i++) h = ((h * 31) + svg.charCodeAt(i)) >>> 0;
+    return base + '|svg' + h.toString(36);
+  }
   function addWrong(q, unit, diff) {
     var m = MS(), key = wrongKey(q);
+    var tag = (q.tag && TAG_LABELS[q.tag]) ? q.tag
+      : unit ? tagForUnitKind(unit.kind, unit.opt, q.q) : inferWrongTag(q);
     for (var i = 0; i < m.wrongs.length; i++) {
-      if (m.wrongs[i].key === key) { m.wrongs[i].tries = (m.wrongs[i].tries || 1) + 1; m.wrongs[i].at = todayKey(0); return; }
+      if (m.wrongs[i].key === key) {
+        m.wrongs[i].tries = (m.wrongs[i].tries || 1) + 1; m.wrongs[i].at = todayKey(0);
+        m.wrongs[i].tag = tag; m.wrongs[i].tagLabel = tagLabel(tag);
+        return;
+      }
     }
     m.wrongs.push({
       key: key, q: q.q, ans: q.ans, choices: q.choices.slice(), explain: q.explain, visual: q.visual || '',
+      visualSvg: q.visualSvg || '', choiceSvg: q.choiceSvg || null, meta: q.meta || null,
+      tag: tag, tagLabel: tagLabel(tag),
       unitId: unit ? unit.id : '', unitName: unit ? unit.name : '', grade: unit ? unit.grade : m.grade,
       diff: diff || 0, at: todayKey(0), tries: 1
     });
@@ -888,6 +1525,12 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
   }
+  /* 생성기가 만든 SVG만 그대로 넣는다(세이브에서 온 값도 같은 검사를 거친다) */
+  function safeSvg(s) {
+    if (typeof s !== 'string' || s.indexOf('<svg') !== 0) return '';
+    if (/<script|on\w+\s*=|javascript:/i.test(s)) return '';
+    return s;
+  }
   function setTitle(t) { var e = el('ms-title'); if (e) e.textContent = t; }
   function body(html) { var e = el('ms-body'); if (e) e.innerHTML = html; window.scrollTo(0, 0); }
   function starsHtml(n) { return '⭐'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n)); }
@@ -900,6 +1543,21 @@
     if (!App || !App.Resume) return null;
     var r = App.Resume.get('mathStudy');
     return (r && r.session && r.session.unitId && unitOf(r.session.unitId)) ? r.session : null;
+  }
+
+  /* 유형별 오답 칩: 눌러서 그 유형 오답만 복습한다(공통 CSS 없이 인라인 스타일) */
+  function wrongTypeChipsHtml() {
+    var counts = wrongTypeCounts(MS().wrongs);
+    if (!counts.length) return '';
+    return '<div style="margin:2px 0 10px;color:#fff">' +
+      '<div style="font-size:.82rem;opacity:.9;margin-bottom:6px">🏷️ 유형별로 골라 풀기</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
+      counts.map(function (c) {
+        return '<button onclick="MathStudy.startWrongNote(\'' + c.tag + '\')" ' +
+          'style="border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.14);color:#fff;' +
+          'border-radius:999px;padding:7px 12px;font-size:.84rem;font-weight:700;cursor:pointer">' +
+          esc(c.label) + ' ' + c.count + '개</button>';
+      }).join('') + '</div></div>';
   }
 
   /* ── 수학 홈: 학년 선택 + 오늘의 코스 + 단원 목록 ── */
@@ -950,6 +1608,7 @@
         : '<button class="ms-home-half wrong" disabled title="틀린 문제가 생기면 여기에 모여요">📕 오답 노트<small>아직 없어요 · 틀린 문제가 모여요</small></button>') +
       '<button class="ms-home-half record" onclick="MathStudy.openRecord()">📚 학습 기록<small>연속 ' + streak() + '일 · 단원별 별 보기</small></button>' +
       '</div>' +
+      wrongTypeChipsHtml() +
       '<div class="ms-sec-title">' + gr.em + ' ' + gr.name + ' 단원 <small>단원을 골라 개념부터 배워요</small></div>' +
       '<div class="ms-units">' + unitRows + '</div>' +
       '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>'
@@ -1070,7 +1729,7 @@
     if (!S) { renderHome(); return; }
     view = 'session';
     var unit = unitOf(S.unitId);
-    setTitle(S.mode === 'wrong' ? '📕 오답 노트 복습'
+    setTitle(S.mode === 'wrong' ? '📕 오답 노트 복습' + (S.wrongTagLabel ? ' · ' + S.wrongTagLabel : '')
       : (S.mode === 'course' ? '📅 오늘의 15분 · ' + gradeOf(unit.grade).name + ' · ' : unit.em + ' ') + unit.name);
     if (S.stage === 'concept') return renderConcept(unit);
     if (S.stage === 'example') return renderQuestion(unit, S.examples[S.exIdx], 'example');
@@ -1120,26 +1779,41 @@
       label = '🔁 틀린 문제 다시 풀기'; cur = S.reviewIdx + 1; total = S.reviewQs.length;
     }
     var answered = S.answeredChoice != null;
+    /* 답한 뒤에는 그림을 줄여 해설·다음 버튼까지 한 화면에 들어오게 한다 */
+    function shrink(svg) {
+      return answered ? svg.replace(/max-width:(\d+)px/, function (m, n) {
+        return 'max-width:' + Math.round(Number(n) * 0.7) + 'px';
+      }) : svg;
+    }
     var choices = q.choices.map(function (ch) {
       var cls = 'ms-choice';
       if (answered && ch === q.ans) cls += ' correct';
       else if (answered && ch === S.answeredChoice) cls += ' wrong';
+      var svg = q.choiceSvg ? shrink(safeSvg(q.choiceSvg[ch])) : '';
+      var inner = svg
+        ? svg + '<span style="display:block;font-size:.82rem;margin-top:2px">' + esc(ch) + ' 보기</span>'
+        : esc(ch);
       return '<button class="' + cls + '" ' + (answered ? 'disabled' : '') +
-        ' onclick="MathStudy.answer(this.dataset.v)" data-v="' + esc(ch).replace(/"/g, '&quot;') + '">' + esc(ch) + '</button>';
+        (svg ? ' style="padding:8px 6px" aria-label="' + esc(ch) + ' 보기 그림"' : '') +
+        ' onclick="MathStudy.answer(this.dataset.v)" data-v="' + esc(ch).replace(/"/g, '&quot;') + '">' + inner + '</button>';
     }).join('');
     var fb = '';
     if (answered) {
       var ok = S.answeredChoice === q.ans;
       fb = '<div class="ms-feedback ' + (ok ? 'ok' : 'ng') + '">' +
-        (ok ? '🎉 정답이에요! ' : '괜찮아요, 정답은 <b>' + esc(q.ans) + '</b>예요. ') + esc(q.explain) + '</div>' +
+        (ok ? '🎉 정답이에요! ' : '괜찮아요, 정답은 <b>' + esc(q.ans) + (q.choiceSvg ? ' 보기' : '') + '</b>예요. ') +
+        esc(q.explain) +
+        (q.tagLabel ? '<div style="margin-top:5px;font-size:.78rem;opacity:.9">🏷️ ' + esc(q.tagLabel) + ' 문제</div>' : '') +
+        '</div>' +
         '<button class="gbtn gg ms-next" onclick="MathStudy.next()">다음 ▶</button>';
     }
     body(
       progressHtml(label, cur, total) +
       (kind === 'quiz' ? '<div class="ms-remain">남은 문제 ' + (total - cur + (answered ? 0 : 1)) + '개 · 맞힌 문제 ' + S.correct + '개</div>' : '') +
       (kind === 'review' ? '<div class="ms-remain">아까 틀린 문제예요. 해설을 떠올리며 다시 풀어 봐요!</div>' : '') +
-      '<div class="ms-qcard">' +
-      (q.visual ? '<div class="ms-visual">' + esc(q.visual) + '</div>' : '') +
+      '<div class="ms-qcard"' + (safeSvg(q.visualSvg) ? ' style="padding:14px 14px 12px"' : '') + '>' +
+      (safeSvg(q.visualSvg) ? '<div style="margin-bottom:8px">' + shrink(safeSvg(q.visualSvg)) + '</div>'
+        : q.visual ? '<div class="ms-visual">' + esc(q.visual) + '</div>' : '') +
       '<div class="ms-question">' + esc(q.q) + '</div>' +
       '<button class="speak-btn" onclick="MathStudy.speakQ()">🔊 문제 듣기</button></div>' +
       '<div class="ms-choices">' + choices + '</div>' + fb +
@@ -1277,16 +1951,28 @@
   }
 
   /* ── 📕 오답 복습 세션 ── */
-  function startWrongNote() {
+  /* tag를 주면 그 유형 오답만, 없으면 전체 오답을 복습한다 */
+  function startWrongNote(tag) {
     var m = MS();
-    if (!m.wrongs.length) { renderHome(); return; }
-    var items = m.wrongs.slice(0, 12);
+    var pool = (tag && TAG_LABELS[tag])
+      ? m.wrongs.filter(function (w) { return w.tag === tag; })
+      : m.wrongs;
+    if (!pool.length) { renderHome(); return; }
+    var items = pool.slice(0, 12);
     var unit = unitOf(items[0].unitId) || pickCourseUnit(m.grade, m.units);
     S = {
       mode: 'wrong', unitId: unit.id, grade: unit.grade, diff: 1,
+      wrongTag: (tag && TAG_LABELS[tag]) ? tag : '',
+      wrongTagLabel: (tag && TAG_LABELS[tag]) ? tagLabel(tag) : '',
       stage: 'quiz', cardIdx: 0, exIdx: 0, examples: [],
       qs: items.map(function (w) {
-        return { q: w.q, ans: w.ans, choices: Util.shuffle(w.choices.slice()), explain: w.explain, visual: w.visual || '' };
+        var choices = w.choiceSvg ? GEO_LABELS.filter(function (l) { return w.choiceSvg[l]; })
+          : Util.shuffle(w.choices.slice());
+        return {
+          q: w.q, ans: w.ans, choices: choices, explain: w.explain, visual: w.visual || '',
+          visualSvg: w.visualSvg || '', choiceSvg: w.choiceSvg || null, meta: w.meta || null,
+          tag: w.tag, tagLabel: w.tagLabel
+        };
       }),
       wrongKeys: items.map(function (w) { return w.key; }),
       idx: 0, correct: 0, wrong: [], reviewQs: [], reviewIdx: 0, reviewCorrect: 0,
@@ -1303,15 +1989,22 @@
     m.lastStudy = todayKey(0);
     App.writeSave();
     var removed = S.removed || 0, left = m.wrongs.length;
+    var tag = S.wrongTag || '', tagLeft = tag
+      ? m.wrongs.filter(function (w) { return w.tag === tag; }).length : left;
     view = 'result';
-    setTitle('📕 오답 노트 복습');
+    setTitle('📕 오답 노트 복습' + (S.wrongTagLabel ? ' · ' + S.wrongTagLabel : ''));
     body(
       '<div class="ms-result"><div class="ms-result-em">📕</div>' +
       '<div class="ms-result-title">오답 복습 완료!</div>' +
       '<div class="ms-result-sub">' + S.qs.length + '문제 중 ' + S.correct + '개를 맞혀서 오답 노트에서 ' + removed + '개가 지워졌어요.' +
-      (left ? '<br>아직 ' + left + '개가 남아 있어요. 다음에 또 풀어 봐요!' : '<br>오답 노트가 깨끗해졌어요! 🎉') + '</div>' +
+      (tag
+        ? (tagLeft ? '<br>' + esc(S.wrongTagLabel) + ' 오답이 ' + tagLeft + '개 남아 있어요.'
+          : '<br>' + esc(S.wrongTagLabel) + ' 오답을 다 고쳤어요! 🎉') +
+          (left && left !== tagLeft ? '<br>다른 유형 오답 ' + (left - tagLeft) + '개도 남아 있어요.' : '')
+        : (left ? '<br>아직 ' + left + '개가 남아 있어요. 다음에 또 풀어 봐요!' : '<br>오답 노트가 깨끗해졌어요! 🎉')) + '</div>' +
       '<div class="ms-result-btns">' +
-      (left ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote()">📕 남은 문제 풀기</button>' : '') +
+      (tagLeft ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote(' + (tag ? "'" + tag + "'" : '') + ')">📕 남은 문제 풀기</button>' : '') +
+      (tag && left && left !== tagLeft ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote()">📕 다른 유형 풀기</button>' : '') +
       '<button class="gbtn gb" onclick="MathStudy.home()">📚 단원 목록</button></div></div>'
     );
     if (removed) App.earnReward('📕', '오답 ' + removed + '개를 고쳤어요! 대단해요 🌟');
@@ -1360,6 +2053,13 @@
         ? '<button class="ms-big-btn quiz" onclick="MathStudy.startWrongNote()"><span class="ms-big-em">📕</span>' +
           '<span class="ms-big-main"><b>오답 노트 복습하기</b><small>틀린 문제 ' + Math.min(m.wrongs.length, 12) + '개 · 맞히면 노트에서 지워져요</small></span></button>'
         : '<div class="ms-rec-line">📕 오답 노트가 비어 있어요. 틀린 문제가 생기면 여기에 모여요.</div>') +
+      (m.wrongs.length
+        ? '<div class="ms-sec-title">🏷️ 유형별 오답 <small>유형을 눌러 그 유형만 복습해요</small></div>' +
+          wrongTypeCounts(m.wrongs).map(function (c) {
+            return '<div class="ms-rec-unit"><span>🏷️ ' + esc(c.label) + '</span>' +
+              '<span>' + c.count + '개 <button class="ms-rec-change" onclick="MathStudy.startWrongNote(\'' + c.tag + '\')">이 유형만 풀기</button></span></div>';
+          }).join('')
+        : '') +
       '<div class="ms-sec-title">학년별 진도</div>' + gradeRows +
       '<div class="ms-sec-title">' + gr.em + ' ' + gr.name + ' 단원별 기록</div>' + unitRows +
       '<button class="gbtn gb ms-back-list" onclick="MathStudy.home()">📚 단원 목록으로</button>'
@@ -1397,6 +2097,7 @@
       answer: answer, next: next, speakQ: speakQ,
       resumeSaved: resumeSaved, dropSaved: dropSaved,
       openRecord: openRecord, startWrongNote: startWrongNote,
+      wrongTypeCounts: function () { return wrongTypeCounts(MS().wrongs); },
       _qa: function () {
         return {
           grade: MS().grade, streak: streak(), courseDone: MS().courseDone, wrongs: MS().wrongs.length, lastStudy: lastStudyDay(),
@@ -1407,6 +2108,15 @@
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { GRADES: GRADES, gen: gen, genForUnit: genForUnit, unitOf: unitOf, gradeOf: gradeOf, pickCourseUnit: pickCourseUnit, CONCEPT_BANKS: CONCEPT_BANKS };
+    module.exports = {
+      GRADES: GRADES, gen: gen, genForUnit: genForUnit, unitOf: unitOf, gradeOf: gradeOf,
+      pickCourseUnit: pickCourseUnit, CONCEPT_BANKS: CONCEPT_BANKS,
+      TAG_LABELS: TAG_LABELS, tagForUnitKind: tagForUnitKind, inferWrongTag: inferWrongTag,
+      migrateWrongs: migrateWrongs, wrongTypeCounts: wrongTypeCounts, wrongKey: wrongKey,
+      _geo: {
+        xformPts: xformPts, reflectLinePt: reflectLinePt, isSymmetryAxis: isSymmetryAxis,
+        cubeNetValid: cubeNetValid, cubeNetNormals: cubeNetNormals, ptsSig: ptsSig
+      }
+    };
   }
 })();

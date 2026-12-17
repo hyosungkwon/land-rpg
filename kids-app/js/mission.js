@@ -27,6 +27,9 @@
     /* 학습 */
     { id: 'math', cat: 'study', em: '🔢', title: '수학 3문제 풀기', need: 3, open: 'openMath' },
     { id: 'math15', cat: 'study', em: '📅', title: '오늘의 15분 수학 마치기', need: 1, open: 'openMathStudy' },
+    { id: 'eng', cat: 'study', em: '🔤', title: '영어 5문제 맞히기', need: 5, open: 'openEngCourse' },
+    { id: 'eng10', cat: 'study', em: '📅', title: '오늘의 10분 영어 마치기', need: 1, open: 'openEngCourse' },
+    { id: 'kor10', cat: 'study', em: '📅', title: '오늘의 10분 한글 마치기', need: 1, open: 'openKorCourse' },
     { id: 'clock', cat: 'study', em: '🕐', title: '시계 3문제 맞히기', need: 3, open: 'openClock' },
     { id: 'word', cat: 'study', em: '📝', title: '단어 5문제 맞히기', need: 5, open: 'openWord' },
     { id: 'dict', cat: 'study', em: '🔊', title: '받아쓰기 3문제 맞히기', need: 3, open: 'openDict' },
