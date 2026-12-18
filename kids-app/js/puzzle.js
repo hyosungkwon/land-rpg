@@ -1,9 +1,9 @@
-/* kids-app/js/puzzle.js — 🧩 퍼즐 (사진 30스테이지 + 보너스 그림책 일러스트 12종)
+/* kids-app/js/puzzle.js — 🧩 퍼즐 (사진 30스테이지 + 보너스 그림책 일러스트 36종)
    조각을 끌어서(드래그) 또는 골라서 빈 칸에 놓는 놀이. 가까이 가면 칸이 반짝이며 붙는다.
    난이도 3단계: 쉬움(5~6살·큰 조각·흐린 미리보기) / 보통(7살) /
    도전(8~10살·작은 조각 최대 6×6·미리보기 끔·힌트 3번·점수 2배·조각 회전).
-   보너스 그림(31~42)은 생성 일러스트 12종. 옛 4종은 js/img-puzzle.js,
-   새 8종은 js/img-puzzle-<key>.js 를 그 그림을 고를 때만 불러온다. */
+   보너스 그림(31~66)은 일러스트 36종. 옛 4종은 js/img-puzzle.js,
+   나머지는 js/img-puzzle-<key>.js 를 그 그림을 고를 때만 불러온다. */
 (function () {
   'use strict';
 
@@ -17,8 +17,8 @@
     normal: { label: '보통', age: '7살',    delta: 0,  ghost: true,  hints: 99, score: 10, desc: '기본 조각 수 · 보너스 그림 4×4(16조각)' },
     hard:   { label: '도전', age: '8~10살', delta: 1,  ghost: false, hints: 3,  score: 20, desc: '작은 조각 · 미리보기 끔 · 힌트 3번 · 점수 2배 · 조각 회전 · 보너스 그림 6×6(36조각)' }
   };
-  /* 보너스 그림책 일러스트 12종(31~42) — 잠금 없이 바로 고른다.
-     31~34 옛 그림(img-puzzle.js), 35~42 새 그림(img-puzzle-<key>.js, 고를 때만 로드) */
+  /* 보너스 그림책 일러스트 36종(31~66) — 잠금 없이 바로 고른다.
+     31~34 옛 그림(img-puzzle.js), 35~66 그림별 파일(img-puzzle-<key>.js, 고를 때만 로드) */
   var EXTRA = [
     { n: 31, subject: '숲속 소풍', emoji: '🦊', imgKey: 'forest' },
     { n: 32, subject: '바닷속 성', emoji: '🐢', imgKey: 'sea' },
@@ -31,7 +31,33 @@
     { n: 39, subject: '동물원', emoji: '🦁', imgKey: 'zoo' },
     { n: 40, subject: '무지개 농장', emoji: '🐷', imgKey: 'farm' },
     { n: 41, subject: '놀이공원', emoji: '🎡', imgKey: 'fair' },
-    { n: 42, subject: '봄꽃 정원', emoji: '🌸', imgKey: 'garden' }
+    { n: 42, subject: '봄꽃 정원', emoji: '🌸', imgKey: 'garden' },
+    /* v20 추가 24종(43~66): 신규 생성 6종 + 틀린그림찾기 원본 크롭 18종.
+       기존 31~42 뒤에 덧붙여 별·최고 기록(pStars 등 단계 번호 키) 호환 유지 */
+    { n: 43, subject: '용 친구', emoji: '🐲', imgKey: 'dragon' },
+    { n: 44, subject: '로봇 마을', emoji: '🤖', imgKey: 'robot' },
+    { n: 45, subject: '인어 바다', emoji: '🧜', imgKey: 'mermaid' },
+    { n: 46, subject: '열기구 여행', emoji: '🎈', imgKey: 'balloon' },
+    { n: 47, subject: '해적선', emoji: '🏴‍☠️', imgKey: 'pirate' },
+    { n: 48, subject: '펭귄 마을', emoji: '🐧', imgKey: 'penguin' },
+    { n: 49, subject: '수족관', emoji: '🐠', imgKey: 'aquarium' },
+    { n: 50, subject: '캠핑장', emoji: '🏕️', imgKey: 'camp' },
+    { n: 51, subject: '빵집', emoji: '🧁', imgKey: 'bakery' },
+    { n: 52, subject: '해변', emoji: '🏖️', imgKey: 'beach' },
+    { n: 53, subject: '놀이터', emoji: '🛝', imgKey: 'playground' },
+    { n: 54, subject: '아이 방', emoji: '🛏️', imgKey: 'kidsroom' },
+    { n: 55, subject: '산', emoji: '🏔️', imgKey: 'mountain' },
+    { n: 56, subject: '연못', emoji: '🦆', imgKey: 'pond' },
+    { n: 57, subject: '과수원', emoji: '🍎', imgKey: 'orchard' },
+    { n: 58, subject: '소방서', emoji: '🚒', imgKey: 'firehouse' },
+    { n: 59, subject: '장난감 가게', emoji: '🧸', imgKey: 'toyshop' },
+    { n: 60, subject: '아이스크림 가게', emoji: '🍦', imgKey: 'icecream' },
+    { n: 61, subject: '공항', emoji: '✈️', imgKey: 'airport' },
+    { n: 62, subject: '항구', emoji: '⛵', imgKey: 'harbor' },
+    { n: 63, subject: '등대', emoji: '🗼', imgKey: 'lighthouse' },
+    { n: 64, subject: '무지개 언덕', emoji: '🌈', imgKey: 'rainbow' },
+    { n: 65, subject: '폭포', emoji: '💧', imgKey: 'waterfall' },
+    { n: 66, subject: '서커스', emoji: '🎪', imgKey: 'circus' }
   ];
   var MAX_STAGE = 30 + EXTRA.length;
   var OLD_IMG_KEYS = { forest: 1, sea: 1, space: 1, winter: 1 };
@@ -217,11 +243,11 @@
       });
       map.appendChild(row);
     });
-    /* 🎁 보너스 그림: 잠금 없이 바로 고르는 그림책 일러스트 12종 */
+    /* 🎁 보너스 그림: 잠금 없이 바로 고르는 그림책 일러스트 36종 */
     var bl = document.createElement('div');
     bl.className = 'p-world-label';
     bl.style.color = '#FFD93D';
-    bl.textContent = '🎁 보너스 그림책 12종';
+    bl.textContent = '🎁 보너스 그림책 ' + EXTRA.length + '종';
     map.appendChild(bl);
     var doneCnt = 0, starCnt = 0;
     EXTRA.forEach(function (stage) {
@@ -230,8 +256,8 @@
     });
     var sum = document.createElement('div');
     sum.className = 'p-bonus-sum';
-    sum.textContent = diffOf().label + ' 완성 ' + doneCnt + '/12종 · ⭐ ' + starCnt + '개' +
-      (doneCnt === 12 ? ' · 전부 완성했어요! 🏆' : ' · 그림을 골라 맞춰요!');
+    sum.textContent = diffOf().label + ' 완성 ' + doneCnt + '/' + EXTRA.length + '종 · ⭐ ' + starCnt + '개' +
+      (doneCnt === EXTRA.length ? ' · 전부 완성했어요! 🏆' : ' · 그림을 골라 맞춰요!');
     map.appendChild(sum);
     var brow = document.createElement('div');
     brow.className = 'p-stage-row';
