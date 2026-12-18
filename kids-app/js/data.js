@@ -144,3 +144,136 @@ const ROD_LEVELS=[{lv:1,name:'나무 낚싯대',em:'🎣',bonus:0,needExp:5},{lv
   window.KD = { CHAR_STAGES, ALL_STICKERS, ACHIEVEMENTS, P_WORLDS, MATH_CATS, ENG_CATS, WQ_CATS, DICT_CATS, LIFE_QUIZ, FISH_TYPES, FISH_RARITY, TRASH, ROD_LEVELS, COL_PALETTE, DRESS_CATS, DRESS_ITEMS };
   window.KD.P_STAGES = P_WORLDS.flatMap(w => w.stages.map(s => Object.assign({}, s, { worldName: w.name, worldColor: w.color })));
 })();
+
+/* ── v21 단어 풀 확장 (2026-12-19): 영어 +56(알파벳 K~Z, 음식·가족·학교·자연), 한글 +40(몸·날씨·옷·장소) ── */
+(function () {
+  var KD = window.KD; if (!KD) return;
+var ENG_ADD = {
+  '알파벳🔤': [ // 기존 A~J 뒤에 추가 (K~Z 16개)
+    {emoji:'🪁',word:'K k',ko:'케이',ex:'K is for Kite.'},
+    {emoji:'🦁',word:'L l',ko:'엘',ex:'L is for Lion.'},
+    {emoji:'🌙',word:'M m',ko:'엠',ex:'M is for Moon.'},
+    {emoji:'👃',word:'N n',ko:'엔',ex:'N is for Nose.'},
+    {emoji:'🍊',word:'O o',ko:'오',ex:'O is for Orange.'},
+    {emoji:'🐧',word:'P p',ko:'피',ex:'P is for Penguin.'},
+    {emoji:'👸',word:'Q q',ko:'큐',ex:'Q is for Queen.'},
+    {emoji:'🐰',word:'R r',ko:'알',ex:'R is for Rabbit.'},
+    {emoji:'☀️',word:'S s',ko:'에스',ex:'S is for Sun.'},
+    {emoji:'🐯',word:'T t',ko:'티',ex:'T is for Tiger.'},
+    {emoji:'☂️',word:'U u',ko:'유',ex:'U is for Umbrella.'},
+    {emoji:'🎻',word:'V v',ko:'브이',ex:'V is for Violin.'},
+    {emoji:'🐳',word:'W w',ko:'더블유',ex:'W is for Whale.'},
+    {emoji:'📦',word:'X x',ko:'엑스',ex:'X is for Box.'},
+    {emoji:'🪀',word:'Y y',ko:'와이',ex:'Y is for Yo-yo.'},
+    {emoji:'🦓',word:'Z z',ko:'지',ex:'Z is for Zebra.'}
+  ],
+  '음식🍕': [
+    {emoji:'🍎',word:'apple',ko:'사과',ex:'The apple is sweet.'},
+    {emoji:'🍌',word:'banana',ko:'바나나',ex:'The banana is yellow.'},
+    {emoji:'🍞',word:'bread',ko:'빵',ex:'I eat bread.'},
+    {emoji:'🎂',word:'cake',ko:'케이크',ex:'Happy birthday cake!'},
+    {emoji:'🧀',word:'cheese',ko:'치즈',ex:'The cheese is yummy.'},
+    {emoji:'🥚',word:'egg',ko:'달걀',ex:'The egg is white.'},
+    {emoji:'🥛',word:'milk',ko:'우유',ex:'I drink milk.'},
+    {emoji:'🍕',word:'pizza',ko:'피자',ex:'Pizza is hot.'},
+    {emoji:'🍚',word:'rice',ko:'밥',ex:'Rice is warm.'},
+    {emoji:'🍲',word:'soup',ko:'국',ex:'The soup is hot.'}
+  ],
+  '가족👨‍👩‍👧': [
+    {emoji:'👩',word:'mother',ko:'엄마',ex:'My mother is kind.'},
+    {emoji:'👨',word:'father',ko:'아빠',ex:'My father is strong.'},
+    {emoji:'👧',word:'sister',ko:'언니·여동생',ex:'My sister is funny.'},
+    {emoji:'👦',word:'brother',ko:'오빠·남동생',ex:'My brother runs fast.'},
+    {emoji:'👶',word:'baby',ko:'아기',ex:'The baby is cute.'},
+    {emoji:'👵',word:'grandmother',ko:'할머니',ex:'Grandmother smiles.'},
+    {emoji:'👴',word:'grandfather',ko:'할아버지',ex:'Grandfather walks.'},
+    {emoji:'🧕',word:'aunt',ko:'이모·고모',ex:'My aunt is nice.'},
+    {emoji:'🧔',word:'uncle',ko:'삼촌',ex:'My uncle is tall.'},
+    {emoji:'👨‍👩‍👧',word:'family',ko:'가족',ex:'I love my family.'}
+  ],
+  '학교🏫': [
+    {emoji:'🏫',word:'school',ko:'학교',ex:'I go to school.'},
+    {emoji:'📚',word:'book',ko:'책',ex:'I read a book.'},
+    {emoji:'✏️',word:'pencil',ko:'연필',ex:'I write with a pencil.'},
+    {emoji:'🎒',word:'bag',ko:'가방',ex:'My bag is red.'},
+    {emoji:'🪑',word:'chair',ko:'의자',ex:'Sit on the chair.'},
+    {emoji:'🖥️',word:'desk',ko:'책상',ex:'The desk is clean.'},
+    {emoji:'👩‍🏫',word:'teacher',ko:'선생님',ex:'My teacher is kind.'},
+    {emoji:'🧑‍🤝‍🧑',word:'friend',ko:'친구',ex:'My friend is happy.'},
+    {emoji:'🖍️',word:'crayon',ko:'크레용',ex:'I draw with a crayon.'},
+    {emoji:'📏',word:'ruler',ko:'자',ex:'The ruler is long.'}
+  ],
+  '자연🌿': [
+    {emoji:'☀️',word:'sun',ko:'해',ex:'The sun is bright.'},
+    {emoji:'🌙',word:'moon',ko:'달',ex:'The moon is round.'},
+    {emoji:'⭐',word:'star',ko:'별',ex:'The star twinkles.'},
+    {emoji:'🌳',word:'tree',ko:'나무',ex:'The tree is tall.'},
+    {emoji:'🌸',word:'flower',ko:'꽃',ex:'The flower is pretty.'},
+    {emoji:'🌧️',word:'rain',ko:'비',ex:'Rain falls down.'},
+    {emoji:'❄️',word:'snow',ko:'눈',ex:'Snow is white.'},
+    {emoji:'🌊',word:'sea',ko:'바다',ex:'The sea is blue.'},
+    {emoji:'⛰️',word:'mountain',ko:'산',ex:'The mountain is high.'},
+    {emoji:'🏞️',word:'river',ko:'강',ex:'The river flows.'}
+  ]
+};
+var WQ_ADD = {
+  '몸🧍': [
+    {em:'🗣️',word:'머리',hint:'모자를 쓰는 곳이에요'},
+    {em:'👀',word:'눈',hint:'보는 데 써요'},
+    {em:'👃',word:'코',hint:'냄새를 맡아요'},
+    {em:'👄',word:'입',hint:'밥을 먹고 말해요'},
+    {em:'👂',word:'귀',hint:'소리를 들어요'},
+    {em:'✋',word:'손',hint:'잡고 만져요'},
+    {em:'🦶',word:'발',hint:'걷고 뛰어요'},
+    {em:'🙆',word:'어깨',hint:'팔이 붙은 곳이에요'},
+    {em:'🦵',word:'다리',hint:'두 개로 서요'},
+    {em:'💪',word:'팔',hint:'손과 어깨 사이예요'}
+  ],
+  '날씨⛅': [
+    {em:'🌫️',word:'안개',hint:'뿌옇게 앞이 안 보여요'},
+    {em:'⛈️',word:'천둥',hint:'우르릉 소리가 나요'},
+    {em:'⚡',word:'번개',hint:'하늘에서 번쩍해요'},
+    {em:'🌦️',word:'소나기',hint:'갑자기 쏟아지는 비예요'},
+    {em:'🧊',word:'서리',hint:'추운 아침 풀에 하얗게 앉아요'},
+    {em:'💧',word:'이슬',hint:'아침 풀잎에 맺힌 물방울이에요'},
+    {em:'🌪️',word:'폭풍',hint:'바람이 세게 몰아쳐요'},
+    {em:'🌞',word:'햇빛',hint:'해에서 오는 빛이에요'},
+    {em:'🌳',word:'그늘',hint:'나무 아래 시원한 곳이에요'},
+    {em:'🥶',word:'한파',hint:'아주 추운 날씨예요'}
+  ],
+  '옷👕': [
+    {em:'🧢',word:'모자',hint:'머리에 써요'},
+    {em:'🧤',word:'장갑',hint:'손에 껴요'},
+    {em:'🧣',word:'목도리',hint:'목에 둘러요'},
+    {em:'🧥',word:'코트',hint:'겨울에 입는 두꺼운 옷이에요'},
+    {em:'👖',word:'바지',hint:'다리에 입어요'},
+    {em:'👗',word:'원피스',hint:'위아래가 붙은 옷이에요'},
+    {em:'👕',word:'셔츠',hint:'단추가 있는 윗옷이에요'},
+    {em:'🥾',word:'장화',hint:'비 오는 날 신어요'},
+    {em:'🩳',word:'반바지',hint:'짧은 바지예요'},
+    {em:'😴',word:'잠옷',hint:'잘 때 입어요'}
+  ],
+  '장소🏠': [
+    {em:'🏠',word:'집',hint:'가족과 사는 곳이에요'},
+    {em:'🌳',word:'공원',hint:'산책하고 놀아요'},
+    {em:'📖',word:'도서관',hint:'책을 빌려 읽어요'},
+    {em:'🛒',word:'시장',hint:'물건을 사고팔아요'},
+    {em:'🏥',word:'병원',hint:'아플 때 가요'},
+    {em:'💊',word:'약국',hint:'약을 사요'},
+    {em:'🛝',word:'놀이터',hint:'미끄럼틀이 있어요'},
+    {em:'🏊',word:'수영장',hint:'헤엄치는 곳이에요'},
+    {em:'🦁',word:'동물원',hint:'동물을 구경해요'},
+    {em:'🏛️',word:'박물관',hint:'옛날 물건을 전시해요'}
+  ]
+};
+  function mergeCats(target, add) {
+    Object.keys(add).forEach(function (cat) {
+      if (!target[cat]) target[cat] = [];
+      var seen = {};
+      target[cat].forEach(function (c) { seen[c.word] = 1; });
+      add[cat].forEach(function (c) { if (!seen[c.word]) { target[cat].push(c); seen[c.word] = 1; } });
+    });
+  }
+  mergeCats(KD.ENG_CATS, ENG_ADD);
+  mergeCats(KD.WQ_CATS, WQ_ADD);
+})();
