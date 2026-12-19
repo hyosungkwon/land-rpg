@@ -28,7 +28,7 @@
   var cv = null, cx = null, raf = null;
   var fishes = [], hook = { x: 0, y: 0, vy: 0, state: 'idle', caughtEm: '', caughtId: '', caughtSize: 28, targetX: 0, targetY: 0, castT: 0, fromX: 0, fromY: 0 };
   var sc = 0, cnt = 0, tl = 30, countdown = null;
-  var diff = (App.SD.fishDiff && DIFFS[App.SD.fishDiff]) ? App.SD.fishDiff : 'normal';
+  var diff = (App.SD.fishDiff && DIFFS[App.SD.fishDiff]) ? App.SD.fishDiff : (window.Settings ? Settings.difficulty() : 'normal');
   var caughtArr = [], W = 0, H = 0;
   var ripple = [], nibbleTimer = null, combo = 0;
   var rodLv = 1, rodExp = 0, bubbles = [], time = 0, nibbleFish = null;

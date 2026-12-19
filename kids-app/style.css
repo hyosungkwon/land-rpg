@@ -1875,3 +1875,11 @@ body.resting{overflow:hidden;}
   from{opacity:0;transform:translate(-50%,8px);}
   to{opacity:1;transform:translate(-50%,0);}
 }
+
+/* 🕘 최근 플레이 줄 (v22) */
+.recent-strip{margin:0 0 10px;padding:10px 12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:16px;}
+.recent-title{font-family:'Jua',sans-serif;font-size:.85rem;color:#FFD93D;margin-bottom:8px;}
+.recent-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.recent-btn{min-width:0;min-height:56px;border:none;border-radius:13px;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 2px;font-family:'Jua',sans-serif;}
+.recent-em{font-size:1.25rem;line-height:1.1;}
+.recent-nm{font-size:.68rem;line-height:1.15;word-break:keep-all;text-align:center;}

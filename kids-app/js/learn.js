@@ -106,12 +106,25 @@
       App.writeSave();
       App.checkAch();
       App.earnReward('🔢', '수학 카드 완주! 정말 똑똑해요! 🧠');
+      /* 완주 후에는 순서를 섞어 같은 순서로 외우지 않게 한다 */
+      mCards = shuffleAvoidFirst(mCards, mCards[mIdx] ? mCards[mIdx].q : null, function (c) { return c.q; });
       mIdx = 0;
       showMCard();
     }
   }
   function mathPrev() { if (mIdx > 0) { mIdx--; showMCard(); } }
-  function mathShuffle() { mCards = Util.shuffle(MATH_CATS[mKeys[mCat]]); mIdx = 0; showMCard(); }
+  function shuffleAvoidFirst(cards, prevKey, keyFn) {
+    var out = Util.shuffle(cards);
+    if (out.length > 1 && prevKey != null && keyFn(out[0]) === prevKey) {
+      var t = out[0]; out[0] = out[1]; out[1] = t;
+    }
+    return out;
+  }
+  function mathShuffle() {
+    var prev = mCards[mIdx] ? mCards[mIdx].q : null;
+    mCards = shuffleAvoidFirst(MATH_CATS[mKeys[mCat]], prev, function (c) { return c.q; });
+    mIdx = 0; showMCard();
+  }
 
   /* ══════════════════ 🔤 영어 카드 ══════════════════ */
 
@@ -186,12 +199,20 @@
       App.writeSave();
       App.checkAch();
       App.earnReward('🔤', '영어 카드 완주! 훌륭해요! 🌟');
+      /* 알파벳은 순서가 공부라 그대로, 다른 카드는 섞어서 다시 시작 */
+      if (eKeys[eCat].indexOf('알파벳') < 0) {
+        eCards = shuffleAvoidFirst(eCards, eCards[eIdx] ? eCards[eIdx].word : null, function (c) { return c.word; });
+      }
       eIdx = 0;
       showECard();
     }
   }
   function engPrev() { if (eIdx > 0) { eIdx--; showECard(); } }
-  function engShuffle() { eCards = Util.shuffle(ENG_CATS[eKeys[eCat]]); eIdx = 0; showECard(); }
+  function engShuffle() {
+    var prev = eCards[eIdx] ? eCards[eIdx].word : null;
+    eCards = shuffleAvoidFirst(ENG_CATS[eKeys[eCat]], prev, function (c) { return c.word; });
+    eIdx = 0; showECard();
+  }
 
   function speakEng() {
     var c = eCards[eIdx];
@@ -204,6 +225,7 @@
   /* ══════════════════ 🕐 시계 읽기 ══════════════════ */
 
   var ckQ = 0, ckSc = 0, ckEl = 0, ckTid = null, ckTotal = 10, ckAnswered = false;
+  var ckPrevKey = '';
   var ckDiff = (['easy', 'normal', 'hard'].indexOf(App.SD.clockDiff) >= 0) ? App.SD.clockDiff : 'easy';
 
   function ckClear() { clearInterval(ckTid); ckTid = null; }
@@ -256,7 +278,37 @@
     var mOpts = ckMinuteOpts();
     var m = mOpts[Util.randInt(mOpts.length)];
     var h = Util.randInt(12) + 1;
+    var guardT = 0;
+    while (h + ':' + m === ckPrevKey && guardT++ < 20) { /* 같은 시각 연속 출제 방지 */
+      m = mOpts[Util.randInt(mOpts.length)];
+      h = Util.randInt(12) + 1;
+    }
+    ckPrevKey = h + ':' + m;
     drawClock(h, m);
+    /* 가끔은 거꾸로: 바늘이 가리키는 숫자/분만 묻는다 */
+    var ckForm = Util.randInt(10);
+    if (ckForm < 2 && ckDiff !== 'easy') {
+      var askMin = ckForm === 0;
+      setText('ck-q', askMin ? '긴바늘은 몇 분을 가리킬까요?' : '짧은바늘은 몇 시 근처일까요?');
+      speak(askMin ? '긴바늘은 몇 분을 가리킬까요?' : '짧은바늘은 몇 시 근처일까요?', 'ko-KR', { rate: 0.95, pitch: 1.1 });
+      var correct2 = askMin ? m + '분' : h + '시';
+      var wrongSet = {};
+      var guard2 = 0;
+      while (Object.keys(wrongSet).length < 3 && guard2++ < 80) {
+        var cand = askMin ? mOpts[Util.randInt(mOpts.length)] + '분' : (Util.randInt(12) + 1) + '시';
+        if (cand !== correct2) wrongSet[cand] = 1;
+      }
+      var el2 = $id('ck-choices');
+      el2.innerHTML = '';
+      Util.shuffle([correct2].concat(Object.keys(wrongSet))).forEach(function (c) {
+        var btn = document.createElement('button');
+        btn.className = 'clock-choice';
+        btn.textContent = c;
+        btn.onclick = function () { clockAnswer(c, correct2, btn); };
+        el2.appendChild(btn);
+      });
+      return;
+    }
     setText('ck-q', '몇 시 몇 분일까요?');
     speak('몇 시 몇 분일까요?', 'ko-KR', { rate: 0.95, pitch: 1.1 });
 
@@ -359,6 +411,7 @@
 
   var WQ_CATS = KD.WQ_CATS;
   var wqKeys = Object.keys(WQ_CATS), wqCat = 0, wqIdx = 0, wqCards = [], wqSc = 0, wqCombo = 0, wqAnswered = false;
+  var wqPrevType = '', wqLastWord = '';
 
   /* 자음·모음/받침 힌트 — 한글 음절을 초성·종성으로 풀어 보여 준다 */
   var JAMO_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -407,7 +460,7 @@
   }
 
   function loadWqCat() {
-    wqCards = Util.shuffle(WQ_CATS[wqKeys[wqCat]]);
+    wqCards = shuffleAvoidFirst(WQ_CATS[wqKeys[wqCat]], wqLastWord || null, function (c) { return c.word; });
     setText('wq-sc', '0');
     setText('wq-combo', '0');
     showWqCard();
@@ -424,15 +477,50 @@
     var pr = $id('wq-prog');
     if (pr) pr.style.width = ((wqIdx + 1) / tot * 100) + '%';
     var wqLv = levelOf('wordLevel');
-    setText('wq-emoji', c.em);
-    // 쉬움: 힌트+첫 글자+초성 / 보통: 첫 글자+초성 / 어려움: 그림만
-    setText('wq-hint', wqLv === 'easy' ? c.hint : wqLv === 'normal' ? '초성을 보고 맞혀 봐요!' : '그림만 보고 맞혀 봐요!');
-    setText('wq-blank', wqLv === 'hard'
-      ? '_ '.repeat(c.word.length).trim()
-      : c.word[0] + ' _ '.repeat(c.word.length - 1).trim());
-    setText('wq-jamo', wqLv === 'hard' ? '' : jamoLine(c.word));
+    /* 묻는 방식을 카드마다 바꿔 같은 방식이 연속되지 않게 한다 */
+    var wqTypes = wqLv === 'easy' ? ['pic', 'blank', 'pic', 'cho']
+      : wqLv === 'normal' ? ['pic', 'cho', 'listen', 'blank']
+      : ['cho', 'listen', 'blank', 'pic'];
+    var wqType = wqTypes[Util.randInt(wqTypes.length)];
+    var guardW = 0;
+    while (wqType === wqPrevType && guardW++ < 10) wqType = wqTypes[Util.randInt(wqTypes.length)];
+    wqPrevType = wqType;
+    wqLastWord = c.word;
+    if (wqType === 'listen') {
+      setText('wq-emoji', '🔊');
+      setText('wq-hint', '소리를 듣고 맞는 단어를 골라요!');
+      setText('wq-blank', '_ '.repeat(c.word.length).trim());
+      setText('wq-jamo', wqLv === 'hard' ? '' : jamoLine(c.word));
+      setTimeout(function () {
+        if (wqCards[wqIdx] === c && !wqAnswered) {
+          if (!speak(c.word, 'ko-KR', { rate: 0.85 })) setText('wq-hint', '💡 ' + c.hint);
+        }
+      }, 280);
+    } else if (wqType === 'cho') {
+      setText('wq-emoji', jamoOf(c.word).cho);
+      setText('wq-hint', wqLv === 'hard' ? '초성만 보고 맞혀 봐요!' : '초성과 힌트를 보고 맞혀 봐요! · ' + c.hint);
+      setText('wq-blank', '_ '.repeat(c.word.length).trim());
+      setText('wq-jamo', wqLv === 'hard' ? '' : '🧩 받침 ' + jamoOf(c.word).jong);
+    } else if (wqType === 'blank') {
+      setText('wq-emoji', c.em);
+      setText('wq-hint', '빈칸 글자를 떠올려 단어를 완성해요! · ' + c.hint);
+      setText('wq-blank', c.word.slice(0, c.word.length - 1) + ' _');
+      setText('wq-jamo', wqLv === 'hard' ? '' : jamoLine(c.word));
+    } else {
+      setText('wq-emoji', c.em);
+      // 쉬움: 힌트+첫 글자+초성 / 보통: 첫 글자+초성 / 어려움: 그림만
+      setText('wq-hint', wqLv === 'easy' ? c.hint : wqLv === 'normal' ? '초성을 보고 맞혀 봐요!' : '그림만 보고 맞혀 봐요!');
+      setText('wq-blank', wqLv === 'hard'
+        ? '_ '.repeat(c.word.length).trim()
+        : c.word[0] + ' _ '.repeat(c.word.length - 1).trim());
+      setText('wq-jamo', wqLv === 'hard' ? '' : jamoLine(c.word));
+    }
     var allWords = WQ_CATS[wqKeys[wqCat]].map(function (x) { return x.word; });
     var pool = allWords.filter(function (w) { return w !== c.word; });
+    if (wqType === 'cho') { /* 초성이 같은 보기는 힌트 없이는 구분이 안 돼 제외 */
+      var choPool = pool.filter(function (w) { return jamoOf(w).cho !== jamoOf(c.word).cho; });
+      if (choPool.length >= 3) pool = choPool;
+    }
     if (wqLv === 'hard') { /* 어려움: 글자 수가 같은 헷갈리는 보기 우선 */
       var sameLen = pool.filter(function (w) { return w.length === c.word.length; });
       if (sameLen.length >= 3) pool = sameLen;
@@ -500,6 +588,7 @@
 
   var DICT_CATS = KD.DICT_CATS;
   var dKeys = Object.keys(DICT_CATS), dCat = 0, dIdx = 0, dCards = [], dSc = 0, dCombo = 0, dAnswered = false;
+  var dPrevType = '', dLastWord = '';
 
   function buildDictTabs() {
     var el = $id('dict-tabs');
@@ -519,7 +608,7 @@
   }
 
   function loadDictCat() {
-    dCards = Util.shuffle(DICT_CATS[dKeys[dCat]]);
+    dCards = shuffleAvoidFirst(DICT_CATS[dKeys[dCat]], dLastWord || null, function (c) { return c.word; });
     setText('dict-sc', '0');
     setText('dict-combo', '0');
     showDictCard();
@@ -538,6 +627,15 @@
     if (pr) pr.style.width = ((dIdx + 1) / tot * 100) + '%';
     var all = DICT_CATS[dKeys[dCat]];
     var dLv = levelOf('dictLevel');
+    /* 듣기 위주이되 그림·초성으로 묻는 카드를 섞는다(연속 같은 방식 방지) */
+    var dTypes = ['listen', 'listen', 'pic', 'cho'];
+    var dType = dTypes[Util.randInt(dTypes.length)];
+    var guardD = 0;
+    while (dType === dPrevType && dType !== 'listen' && guardD++ < 10) dType = dTypes[Util.randInt(dTypes.length)];
+    dPrevType = dType;
+    dLastWord = c.word;
+    if (dType === 'pic') setText('dict-hint', c.em + ' 그림의 이름은 무엇일까요? · ' + c.hint);
+    else if (dType === 'cho') setText('dict-hint', '초성 ' + jamoOf(c.word).cho + ' · ' + c.hint);
     setText('dict-jamo', dLv === 'hard' ? '' : jamoLine(c.word));
     var dPool = all.filter(function (w) { return w.word !== c.word; });
     if (dLv === 'hard') { /* 어려움: 첫 글자나 길이가 같은 헷갈리는 보기 우선 */
@@ -556,7 +654,7 @@
       b.onclick = function () { dictAnswer(ch.word, c.word, b); };
       el.appendChild(b);
     });
-    setTimeout(function () { dictSpeak(); }, 260);
+    if (dType === 'listen') setTimeout(function () { dictSpeak(); }, 260);
   }
 
   function dictSpeak() {
@@ -618,7 +716,7 @@
 
   var addqDiff = 'normal', addqSc = 0, addqCorrect = 0, addqTotal = 10, addqCombo = 0,
     addqLimit = 5000, addqTimer = null, addqStart = 0, addqAnim = null, addqDone = false,
-    addqA = 0, addqB = 0, addqOp = '+', addqAns = 0;
+    addqA = 0, addqB = 0, addqOp = '+', addqAns = 0, addqPrevKey = '';
 
   function addqStop() {
     clearTimeout(addqTimer); addqTimer = null;
@@ -655,17 +753,31 @@
     addqDone = false;
     setText('addq-fb', '');
     var max = addqDiff === 'easy' ? 10 : addqDiff === 'normal' ? 20 : 50;
-    addqA = Util.randInt(max) + 1;
-    addqB = Util.randInt(Math.max(1, max - addqA)) + 1;
-    if (addqDiff !== 'easy' && Math.random() < 0.4) {
-      addqOp = '−';
-      if (addqA < addqB) { var t = addqA; addqA = addqB; addqB = t; }
-      addqAns = addqA - addqB;
+    var guardA = 0;
+    do { /* 같은 식이 연속으로 나오지 않게 */
+      addqA = Util.randInt(max) + 1;
+      addqB = Util.randInt(Math.max(1, max - addqA)) + 1;
+      if (addqDiff !== 'easy' && Math.random() < 0.4) {
+        addqOp = '−';
+        if (addqA < addqB) { var t = addqA; addqA = addqB; addqB = t; }
+        addqAns = addqA - addqB;
+      } else {
+        addqOp = '+';
+        addqAns = addqA + addqB;
+      }
+    } while (addqA + addqOp + addqB === addqPrevKey && guardA++ < 20);
+    addqPrevKey = addqA + addqOp + addqB;
+    /* 가끔 빈칸·거꾸로 묻기: 보기 정답은 □에 들어갈 수로 바꾼다 */
+    var addqForm = Util.randInt(10);
+    if (addqForm < 2) {
+      setText('addq-q', addqA + ' ' + addqOp + ' □ = ' + addqAns);
+      addqAns = addqB;
+    } else if (addqForm < 3 && addqOp === '+') {
+      setText('addq-q', addqAns + ' − ' + addqA + ' = ?');
+      addqAns = addqB;
     } else {
-      addqOp = '+';
-      addqAns = addqA + addqB;
+      setText('addq-q', addqA + ' ' + addqOp + ' ' + addqB + ' = ?');
     }
-    setText('addq-q', addqA + ' ' + addqOp + ' ' + addqB + ' = ?');
     var wrongs = {};
     var guard = 0;
     while (Object.keys(wrongs).length < 3 && guard++ < 60) {
@@ -775,6 +887,8 @@
       if (typeof r.best !== 'number') r.best = 0;
       if (typeof r.stars !== 'number') r.stars = 0;
       if (typeof r.last !== 'string') r.last = '';
+      if (!Array.isArray(r.recent)) r.recent = []; /* 최근 출제 단어(반복 방지, 새 필드) */
+      if (typeof r.runs !== 'number') r.runs = 0;  /* 코스 시작 횟수(같은 날 재시작 시 세트 변경) */
       if (LEVELS.indexOf(r.level) < 0) {
         // 처음엔 기존 카드/퀴즈 단계 설정을 이어받는다
         r.level = levelOf(k === 'eng' ? 'engLevel' : 'wordLevel');
@@ -898,37 +1012,47 @@
     return out;
   }
 
-  /* 오늘의 카테고리(날짜로 돌아가며 골고루) + 개념 단어 5개 + 문제용 추가 5개 */
-  function lcPickToday(subject, level, dateKey, rng) {
+  /* 오늘의 카테고리(날짜+시작 횟수로 돌아가며) + 개념 단어 5개 + 문제용 추가 5개.
+     최근에 나온 단어는 뒤로 미뤄 같은 단어가 며칠 연속·같은 날 재시작에 반복되지 않게 한다. */
+  function lcPickToday(subject, level, dateKey, rng, salt, recentWords) {
     var cats = subject === 'eng' ? lcEngCats(level) : lcKorCats();
-    var cat = cats[Math.abs(lcDayNumber(dateKey)) % cats.length];
+    var cat = cats[Math.abs(lcDayNumber(dateKey) + (salt || 0)) % cats.length];
     var pool = subject === 'eng' ? lcEngPool(level) : lcKorPool();
-    var inCat = pool.filter(function (x) { return x.cat === cat; });
+    var recent = {};
+    (recentWords || []).forEach(function (w) { recent[w] = 1; });
     var fits = function (x) { return subject === 'eng' || lcKorFits(x.word, level); };
-    var concept = lcShuffle(inCat.filter(fits), rng).slice(0, 5);
-    if (concept.length < 5) {
-      var rest = lcShuffle(pool.filter(function (x) {
-        return fits(x) && concept.indexOf(x) < 0;
-      }), rng);
-      concept = concept.concat(rest.slice(0, 5 - concept.length));
-    }
-    var extraPool = pool.filter(function (x) { return fits(x) && concept.indexOf(x) < 0; });
-    var extra = lcShuffle(extraPool, rng).slice(0, 5);
-    if (extra.length < 5) {
-      extra = extra.concat(lcShuffle(pool.filter(function (x) {
-        return concept.indexOf(x) < 0 && extra.indexOf(x) < 0;
-      }), rng).slice(0, 5 - extra.length));
-    }
+    /* 섞은 뒤 최근 단어를 뒤로 보낸다(완전 배제는 하지 않아 풀이 작아도 채워진다) */
+    var freshFirst = function (arr) {
+      var sh = lcShuffle(arr, rng);
+      return sh.filter(function (x) { return !recent[x.word]; })
+        .concat(sh.filter(function (x) { return recent[x.word]; }));
+    };
+    var usedWord = {};
+    var take = function (arr, n, out) {
+      for (var i = 0; i < arr.length && out.length < n; i++) {
+        if (usedWord[arr[i].word]) continue;
+        usedWord[arr[i].word] = 1;
+        out.push(arr[i]);
+      }
+      return out;
+    };
+    var inCat = pool.filter(function (x) { return x.cat === cat; });
+    var concept = take(freshFirst(inCat.filter(fits)), 5, []);
+    if (concept.length < 5) take(freshFirst(pool.filter(fits)), 5, concept);
+    if (concept.length < 5) take(freshFirst(pool), 5, concept);
+    var extra = take(freshFirst(pool.filter(fits)), 5, []);
+    if (extra.length < 5) take(freshFirst(pool), 5, extra);
     return { cat: cat, concept: concept, extra: extra, pool: pool };
   }
 
   /* 보기 고르기: 같은 카테고리 우선, 도전 단계는 헷갈리는 보기(길이·첫 글자) 우선 */
-  function lcDistractors(pool, item, keyFn, n, rng, hard) {
+  function lcDistractors(pool, item, keyFn, n, rng, hard, filterFn) {
     var ans = keyFn(item);
     var seen = {}, cand = [];
     pool.forEach(function (x) {
       var k = keyFn(x);
       if (k === ans || seen[k]) return;
+      if (filterFn && !filterFn(x)) return; /* 그림·초성이 같아 헷갈리는 보기 제외용 */
       seen[k] = 1;
       cand.push(x);
     });
@@ -952,8 +1076,49 @@
     var nWrong = level === 'easy' ? 2 : 3;
     var hard = level === 'hard';
     var explain = item.word + ' = ' + item.ko + (item.ex ? '\n' + item.ex.split('\n')[0] : '');
-    var q = { type: type, visual: '', prompt: '', sub: '', speakText: '', speakLang: 'en-US',
+    var q = { type: type, word: item.word, visual: '', prompt: '', sub: '', speakText: '', speakLang: 'en-US',
       fallback: '', ans: '', choices: [], explain: explain, mission: 'eng' };
+    var wordWrongs = function (filterFn) {
+      return lcDistractors(pool, item, function (x) { return x.word; }, nWrong, rng, hard, filterFn);
+    };
+    if (type === 'spell' || type === 'order') {
+      var letters = item.word.split('');
+      if (!/^[a-z]{3,}$/.test(item.word)) type = q.type = 'kopick';
+      else if (type === 'spell') {
+        var cutAt = 1 + Math.floor(rng() * (letters.length - 2));
+        var masked = letters.map(function (ch, j) { return j === cutAt ? '_' : ch; }).join(' ');
+        q.visual = masked;
+        q.prompt = '빈칸 글자를 떠올려 단어를 완성해요';
+        q.sub = '힌트: ' + item.ko + ' ' + item.em;
+        q.ans = item.word;
+        q.choices = lcChoices(item.word, wordWrongs(function (x) {
+          return !(x.word.length === item.word.length &&
+            x.word.split('').every(function (ch, j) { return j === cutAt || ch === letters[j]; }));
+        }), rng);
+        return q;
+      } else {
+        var shuffledLetters = lcShuffle(letters, rng);
+        if (shuffledLetters.join('') === item.word) shuffledLetters.reverse();
+        q.visual = shuffledLetters.join(' · ');
+        q.prompt = '글자를 순서대로 놓으면 어떤 단어일까요?';
+        q.sub = '힌트: ' + item.ko + ' ' + item.em;
+        q.ans = item.word;
+        q.choices = lcChoices(item.word, wordWrongs(function (x) {
+          return x.word.split('').sort().join('') !== letters.slice().sort().join('');
+        }), rng);
+        return q;
+      }
+    }
+    if (type === 'picpick') { /* 거꾸로: 단어를 보고 그림 고르기 */
+      q.visual = item.word;
+      q.prompt = '이 단어의 그림은 무엇일까요?';
+      q.speakText = item.word;
+      q.ans = item.em + ' ' + item.ko;
+      q.choices = lcChoices(q.ans, lcDistractors(pool, item,
+        function (x) { return x.em + ' ' + x.ko; }, nWrong, rng, hard,
+        function (x) { return x.em !== item.em && x.ko !== item.ko; }), rng);
+      return q;
+    }
     if (type === 'sentence') {
       var line = (item.ex || '').split('\n')[0];
       var idx = line.toLowerCase().indexOf(item.word.toLowerCase());
@@ -1000,8 +1165,7 @@
       q.prompt = '그림의 영어 단어는 무엇일까요?';
       q.sub = level === 'easy' ? '힌트: ' + item.ko : '';
       q.ans = item.word;
-      q.choices = lcChoices(item.word, lcDistractors(pool, item,
-        function (x) { return x.word; }, nWrong, rng, hard), rng);
+      q.choices = lcChoices(item.word, wordWrongs(function (x) { return x.em !== item.em; }), rng);
     }
     return q;
   }
@@ -1010,18 +1174,60 @@
     var nWrong = level === 'easy' ? 2 : 3;
     var hard = level === 'hard';
     var explain = '"' + item.word + '" ' + item.em + ' · ' + lcSyllableParts(item.word);
-    var q = { type: type, visual: '', prompt: '', sub: '', speakText: '', speakLang: 'ko-KR',
+    var q = { type: type, word: item.word, visual: '', prompt: '', sub: '', speakText: '', speakLang: 'ko-KR',
       fallback: '', ans: '', choices: [], explain: explain, mission: 'word' };
-    var wordChoices = function () {
+    var wordChoices = function (filterFn) {
       return lcChoices(item.word, lcDistractors(pool, item,
-        function (x) { return x.word; }, nWrong, rng, hard), rng);
+        function (x) { return x.word; }, nWrong, rng, hard, filterFn), rng);
     };
+    if (type === 'order' && item.word.length >= 2) {
+      var syls = item.word.split('');
+      var shuffledSyls = lcShuffle(syls, rng);
+      if (shuffledSyls.join('') === item.word) shuffledSyls.reverse();
+      q.visual = shuffledSyls.join(' · ');
+      q.prompt = '글자를 순서대로 놓으면 어떤 단어일까요?';
+      q.sub = '힌트: ' + item.hint;
+      q.ans = item.word;
+      q.choices = wordChoices(function (x) {
+        return x.word.split('').sort().join('') !== syls.slice().sort().join('');
+      });
+      return q;
+    }
+    if (type === 'syllable' && item.word.length >= 2) {
+      var cutS = Math.floor(rng() * item.word.length);
+      q.visual = item.word.split('').map(function (ch, j) { return j === cutS ? '□' : ch; }).join(' ');
+      q.prompt = '□에 들어갈 글자는 무엇일까요?';
+      q.sub = '힌트: ' + item.hint + ' ' + item.em;
+      q.ans = item.word.charAt(cutS);
+      var sylPool = [];
+      pool.forEach(function (x) {
+        x.word.split('').forEach(function (ch) { if (ch !== q.ans && sylPool.indexOf(ch) < 0) sylPool.push(ch); });
+      });
+      q.choices = lcChoices(q.ans, lcShuffle(sylPool, rng).slice(0, nWrong), rng);
+      return q;
+    }
+    if (type === 'picpick') { /* 거꾸로: 단어를 보고 그림 고르기 */
+      q.visual = item.word;
+      q.prompt = '이 단어의 그림은 무엇일까요?';
+      q.speakText = item.word;
+      q.ans = item.em;
+      q.choices = lcChoices(q.ans, lcDistractors(pool, item,
+        function (x) { return x.em; }, nWrong, rng, hard,
+        function (x) { return x.em !== item.em; }), rng);
+      return q;
+    }
     if (type === 'batchim') {
       var jongs = lcJongsOf(item.word);
       if (!jongs.length) type = q.type = 'cho';
       else {
+        /* 받침이 여러 개면 어느 글자인지 지정해 답이 하나로 정해지게 한다 */
+        var jongAt = 0;
+        for (var ji = 0; ji < item.word.length; ji++) {
+          var jc = item.word.charCodeAt(ji);
+          if (jc >= 0xAC00 && jc <= 0xD7A3 && (jc - 0xAC00) % 28) { jongAt = ji; break; }
+        }
         q.visual = item.word;
-        q.prompt = '"' + item.word + '"에서 받침은 무엇일까요?';
+        q.prompt = '"' + item.word + '"에서 "' + item.word.charAt(jongAt) + '"의 받침은 무엇일까요?';
         q.sub = '글자 아래에 붙은 자음을 찾아요';
         q.ans = jongs[0];
         var jpool = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ']
@@ -1051,14 +1257,16 @@
       q.prompt = '초성을 보고 단어를 맞혀요';
       q.sub = level === 'hard' ? item.em + ' 그림 힌트만 있어요' : '힌트: ' + item.hint;
       q.ans = item.word;
-      q.choices = wordChoices();
+      q.choices = wordChoices(function (x) { return jamoOf(x.word).cho !== jamoOf(item.word).cho; });
     } else if (type === 'blank') {
       var cut = item.word.length - 1;
       q.visual = item.word.slice(0, cut) + ' _';
       q.prompt = '빈칸 글자를 떠올려 단어를 완성해요';
       q.sub = '힌트: ' + item.hint;
       q.ans = item.word;
-      q.choices = wordChoices();
+      q.choices = wordChoices(function (x) {
+        return x.word.slice(0, cut) !== item.word.slice(0, cut) || x.word.length !== item.word.length;
+      });
     } else { // pic
       q.visual = item.em;
       q.prompt = '그림의 이름은 무엇일까요?';
@@ -1067,20 +1275,38 @@
         : level === 'normal' ? jamoLine(item.word)
         : '_ '.repeat(item.word.length).trim();
       q.ans = item.word;
-      q.choices = wordChoices();
+      q.choices = wordChoices(function (x) { return x.em !== item.em; });
     }
     return q;
   }
 
   function lcQuestionTypes(subject, level) {
     if (subject === 'eng') {
-      if (level === 'easy') return ['pic', 'listen', 'pic', 'wordko'];
-      if (level === 'normal') return ['pic', 'listen', 'wordko', 'kopick', 'listen'];
-      return ['listen', 'kopick', 'sentence', 'wordko', 'pic'];
+      if (level === 'easy') return ['pic', 'listen', 'picpick', 'wordko'];
+      if (level === 'normal') return ['pic', 'listen', 'wordko', 'kopick', 'spell', 'picpick'];
+      return ['listen', 'kopick', 'sentence', 'wordko', 'pic', 'spell', 'order'];
     }
-    if (level === 'easy') return ['pic', 'listen', 'pic', 'listen'];
-    if (level === 'normal') return ['pic', 'listen', 'cho', 'batchim', 'listen'];
-    return ['listen', 'cho', 'batchim', 'blank', 'pic'];
+    if (level === 'easy') return ['pic', 'listen', 'picpick', 'blank'];
+    if (level === 'normal') return ['pic', 'listen', 'cho', 'batchim', 'syllable', 'order'];
+    return ['listen', 'cho', 'batchim', 'blank', 'pic', 'syllable', 'order'];
+  }
+  var LC_TYPE_LABELS = {
+    pic: '그림 보고 답하기', listen: '듣고 고르기', wordko: '뜻 고르기', kopick: '영어로 말하기',
+    sentence: '문장 빈칸', spell: '철자 빈칸', order: '순서 맞추기', picpick: '그림 고르기',
+    cho: '초성 퀴즈', batchim: '받침 찾기', blank: '빈칸 완성', syllable: '글자 빈칸'
+  };
+  /* 단어가 유형에 맞는지 미리 검사해 폴백으로 같은 유형이 연속되는 일을 막는다 */
+  function lcTypeFits(subject, item, type) {
+    if (subject === 'eng') {
+      if (type === 'sentence') {
+        return (item.ex || '').split('\n')[0].toLowerCase().indexOf(item.word.toLowerCase()) >= 0;
+      }
+      if (type === 'spell' || type === 'order') return /^[a-z]{3,}$/.test(item.word);
+      return true;
+    }
+    if (type === 'batchim') return lcJongsOf(item.word).length > 0;
+    if (type === 'order' || type === 'syllable' || type === 'blank') return item.word.length >= 2;
+    return true;
   }
 
   /* 개념 카드: 안내 1장 + 오늘의 단어 5장 */
@@ -1122,10 +1348,12 @@
     return cards;
   }
 
-  /* 코스 세션 만들기(개념 6장 · 예제 2개 · 문제 10개) */
-  function lcBuildSession(subject, level, dateKey) {
-    var rng = lcRng(lcHash('langcourse|' + subject + '|' + level + '|' + dateKey));
-    var pick = lcPickToday(subject, level, dateKey, rng);
+  /* 코스 세션 만들기(개념 6장 · 예제 2개 · 문제 10개).
+     salt(시작 횟수)가 다르면 같은 날 다시 해도 다른 카테고리·단어·유형 순서가 되고,
+     recentWords에 있는 단어는 뒤로 미룬다. */
+  function lcBuildSession(subject, level, dateKey, salt, recentWords) {
+    var rng = lcRng(lcHash('langcourse|' + subject + '|' + level + '|' + dateKey + '|' + (salt || 0)));
+    var pick = lcPickToday(subject, level, dateKey, rng, salt || 0, recentWords || []);
     var makeQ = subject === 'eng' ? lcEngQuestion : lcKorQuestion;
     var types = lcQuestionTypes(subject, level);
     // 예제 2개: 개념 단어 중 2개로 가볍게 따라 하기(점수 없음)
@@ -1133,13 +1361,32 @@
       makeQ(pick.concept[0], 'pic', level, pick.pool, rng),
       makeQ(pick.concept[1], 'listen', level, pick.pool, rng)
     ];
-    // 문제 10개: 개념 단어 5개(다른 유형으로) + 새 단어 5개
+    /* 유형 배정: 직전과 같은 유형 금지, 예제에서 쓴 단어+유형 금지, 덜 쓴 유형 우선.
+       유형 순서를 세션마다 섞어 같은 자리에서 같은 유형이 반복되지 않게 한다. */
+    var typeOrder = lcShuffle(types, rng);
+    var usedType = {}, usedWordType = {};
+    examples.forEach(function (q) { usedWordType[q.word + '|' + q.type] = 1; });
+    var prevType = examples[examples.length - 1].type;
     var targets = lcShuffle(pick.concept.concat(pick.extra), rng);
-    var qs = targets.map(function (item, i) {
-      return makeQ(item, types[i % types.length], level, pick.pool, rng);
+    var qs = targets.map(function (item) {
+      var bestType = null, bestScore = Infinity;
+      typeOrder.forEach(function (type, ti) {
+        if (!lcTypeFits(subject, item, type)) return;
+        var score = (usedType[type] || 0) * 10 + ti;
+        if (type === prevType) score += 100;
+        if (usedWordType[item.word + '|' + type]) score += 50;
+        if (score < bestScore) { bestScore = score; bestType = type; }
+      });
+      var q = makeQ(item, bestType || 'pic', level, pick.pool, rng);
+      usedType[q.type] = (usedType[q.type] || 0) + 1;
+      usedWordType[q.word + '|' + q.type] = 1;
+      prevType = q.type;
+      return q;
     });
+    examples.concat(qs).forEach(function (q) { q.formLabel = LC_TYPE_LABELS[q.type] || ''; });
     return {
       subject: subject, level: level, date: dateKey, cat: pick.cat,
+      words: targets.map(function (x) { return x.word; }),
       stage: 'concept', cardIdx: 0, exIdx: 0,
       concept: lcConceptCards(subject, level, pick),
       examples: examples, qs: qs, idx: 0, correct: 0, wrong: [],
@@ -1251,7 +1498,7 @@
     var savedOther = saved && saved.subject !== subject;
     // 오늘 배울 카테고리 미리보기(세션을 만들지 않고 이름만 계산)
     var cats = subject === 'eng' ? lcEngCats(rec.level) : lcKorCats();
-    var todayCat = cats[Math.abs(lcDayNumber(lcTodayKey(0))) % cats.length];
+    var todayCat = cats[Math.abs(lcDayNumber(lcTodayKey(0)) + (rec.runs || 0)) % cats.length];
     var levelBtns = LEVELS.map(function (lv) {
       return '<button class="ms-diff' + (lv === rec.level ? ' active' : '') +
         '" onclick="LangCourse.setLevel(\'' + lv + '\')">' + LC_LEVEL_LABELS[lv] +
@@ -1330,7 +1577,11 @@
     lcBegin();
   }
   function lcBegin() {
-    lcS = lcBuildSession(lcSubject, lcRec(lcSubject).level, lcTodayKey(0));
+    var rec = lcRec(lcSubject);
+    lcS = lcBuildSession(lcSubject, rec.level, lcTodayKey(0), rec.runs || 0, rec.recent || []);
+    rec.runs = (rec.runs || 0) + 1;
+    rec.recent = (rec.recent || []).concat(lcS.words || []).slice(-40);
+    App.writeSave();
     lcSaveSession();
     lcRefreshEntry();
     speak(LC_SUBJECTS[lcSubject].title + '! 오늘은 ' + lcS.cat + '을 배워 봐요.', 'ko-KR', { rate: 0.95 });
@@ -1401,7 +1652,7 @@
       '<div class="ms-nav">' +
       (lcS.cardIdx > 0
         ? '<button class="gbtn gb" onclick="LangCourse.conceptPrev()">◀ 이전</button>'
-        : '<span></span>') +
+        : '<button class="gbtn gb" disabled style="opacity:.45" title="첫 카드예요">◀ 처음 카드</button>') +
       '<button class="gbtn gg" onclick="LangCourse.conceptNext()">' +
       (lcS.cardIdx < lcS.concept.length - 1 ? '다음 카드 ▶' : '예제 따라 하기 ▶') + '</button></div>' +
       '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>'
@@ -1444,6 +1695,7 @@
     } else {
       label = '🔁 틀린 것 다시 풀기'; cur = lcS.reviewIdx + 1; total = lcS.reviewQs.length;
     }
+    if (q.formLabel) label += ' · ' + q.formLabel;
     var answered = lcS.answeredChoice != null;
     var choices = q.choices.map(function (ch) {
       var cls = 'ms-choice';
@@ -1577,6 +1829,7 @@
       ' · ' + total + '문제 중 ' + lcS.correct + '개 정답 (' + pct + '점)<br>' +
       reviewMsg + '<br>' + praise + '<br>🔥 연속 학습 ' + lcStreak(lcS.subject) + '일째!</div>' +
       '<div class="ms-result-btns">' +
+      '<button class="gbtn gg" onclick="LangCourse.start()">🔁 새 단어로 다시</button>' +
       '<button class="gbtn gg" onclick="LangCourse.home()">📅 코스 홈</button>' +
       '<button class="gbtn gb" onclick="LangCourse.openOther()">' +
       LC_SUBJECTS[lcS.subject === 'eng' ? 'kor' : 'eng'].title + '</button>' +

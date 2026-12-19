@@ -4,11 +4,16 @@
      "오늘 신나게 놀았다~ 잠깐 눈 쉬고 나중에 또 놀자!" 하고 부드럽게 알려 준다.
    · 끄거나 늘릴 때는 부모님 확인(곱셈 한 문제)을 거친다.
    · 같은 화면에서 오늘의 놀이 요약(학습 문제·그린 작품·미션·놀이 시간)을 보여 준다.
+   · stats.js 가 연결돼 있으면 같은 메뉴 아래에 ⚙️ 부모 설정(기본 난이도 ·
+     하루 사용 시간 알림 · 효과음 · 읽어주기)과 📈 플레이 통계·별점 표를
+     동적으로 붙인다(index.html 을 건드리지 않는다). stats.js 가 없으면
+     안내 한 줄만 보이고 기존 타이머·요약은 그대로 동작한다.
    저장은 core.js 의 SD(kidsapp4) 하나를 그대로 쓴다(예전 저장본에는 없어도 기본값으로 채워진다).
      timerMin    지금 설정된 타이머(분, 0 = 꺼짐)
      timerLeftMs 남은 시간(밀리초)
      timerSetAt  타이머를 마지막으로 건 시각
      dayDate / dayEv / dayMs   오늘 날짜 · 오늘 활동 횟수 · 오늘 놀이한 시간(ms)
+     parentSettings / playStats / dailyAlert   stats.js 가 채우는 새 필드
 */
 (function () {
   'use strict';
@@ -92,7 +97,10 @@
       minutes: Math.round(num(SD.dayMs, 0) / 60000),
       stickers: SD.totalStickers || 0,
       hunger: Math.round(num(SD.petHunger, 70)),
-      happy: Math.round(num(SD.petHappy, 60))
+      happy: Math.round(num(SD.petHappy, 60)),
+      settings: (window.Settings && window.Settings.get) ? window.Settings.get() : null,
+      statsToday: (window.Stats && window.Stats.today) ? window.Stats.today() : null,
+      daily: (window.Stats && window.Stats.dailyState) ? window.Stats.dailyState() : null
     };
   }
 
@@ -159,6 +167,161 @@
       var sel = (m === 0) ? !timerActive() : (timerActive() && Math.round(num(SD.timerMin, 0)) === m && !resting);
       btns[i].classList.toggle('sel', sel);
     }
+    renderSettingsStats();
+  }
+
+  /* ── ⚙️ 부모 설정 · 📈 플레이 통계·별점 (stats.js 연동) ──
+     공통 HTML/CSS 를 건드리지 않고 부모 메뉴 카드 아래에 섹션을 동적으로 붙인다.
+     설정 변경은 이 메뉴 안에서만 일어나므로 놀이 화면을 만지다 바뀔 일이 없다. */
+
+  var DIFF_OPTS = [
+    ['easy', '😊 쉬움', '5~6살'], ['normal', '🙂 보통', '7살'], ['hard', '🔥 도전', '8~10살']
+  ];
+  var LIMIT_OPTS = [0, 30, 60, 90, 120];
+  var resetArmedAt = 0;
+
+  function injectPsStyle() {
+    if ($('pm-ps-style') || !document.head) return;
+    var st = document.createElement('style');
+    st.id = 'pm-ps-style';
+    st.textContent =
+      '.pm-ps-row{display:grid;gap:5px;margin-bottom:4px;}' +
+      '.pm-ps-row.c3{grid-template-columns:repeat(3,minmax(0,1fr));}' +
+      '.pm-ps-row.c5{grid-template-columns:repeat(5,minmax(0,1fr));}' +
+      '.pm-ps-row.c2{grid-template-columns:repeat(2,minmax(0,1fr));}' +
+      '.pm-ps-btn{min-width:0;min-height:44px;border:2px solid #e3d9f2;background:#f8f5ff;' +
+      'border-radius:12px;padding:7px 2px;font-family:Jua,sans-serif;font-size:.72rem;' +
+      'color:#5b4a7a;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere;line-height:1.3;}' +
+      '.pm-ps-btn small{display:block;font-size:.58rem;color:#9b8bb4;}' +
+      '.pm-ps-btn:active{transform:scale(.96);}' +
+      '.pm-ps-btn.sel{background:linear-gradient(135deg,#7c4dff,#c2185b);border-color:transparent;color:#fff;}' +
+      '.pm-ps-btn.sel small{color:#ffd6e7;}' +
+      '.pm-ps-lbl{font-family:Jua,sans-serif;font-size:.68rem;color:#7a6a92;margin:8px 0 4px;' +
+      'word-break:keep-all;}' +
+      '.pm-ps-reset{width:100%;margin-top:8px;background:#fff;border:2px solid #f3d9e2;color:#c2185b;}' +
+      '.pm-ps-reset.armed{background:#c2185b;color:#fff;border-color:transparent;}';
+    document.head.appendChild(st);
+  }
+
+  function ensurePsSections() {
+    var card = document.querySelector('#parent-modal .pm-card');
+    if (!card) return null;
+    var sec = $('pm-settings-sec');
+    if (sec) return sec;
+    injectPsStyle();
+    /* 학습 기록 버튼 바로 앞에 붙인다(없으면 카드 맨 아래) */
+    var anchor = null, btns = card.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var oc = btns[i].getAttribute('onclick') || '';
+      if (oc.indexOf('openRecord') >= 0) { anchor = btns[i]; break; }
+    }
+    sec = document.createElement('div');
+    sec.id = 'pm-settings-sec';
+    sec.className = 'pm-sec';
+    var statsSec = document.createElement('div');
+    statsSec.id = 'pm-stats-sec';
+    statsSec.className = 'pm-sec';
+    if (anchor) {
+      card.insertBefore(sec, anchor);
+      card.insertBefore(statsSec, anchor);
+    } else {
+      card.appendChild(sec);
+      card.appendChild(statsSec);
+    }
+    card.addEventListener('click', onPsClick);
+    return sec;
+  }
+
+  function psBtn(act, label, sub, sel) {
+    return '<button type="button" class="pm-ps-btn' + (sel ? ' sel' : '') +
+      '" data-ps="' + act + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
+      label + (sub ? '<small>' + sub + '</small>' : '') + '</button>';
+  }
+
+  function renderSettingsStats() {
+    var sec = ensurePsSections();
+    if (!sec) return;
+    var statsSec = $('pm-stats-sec');
+    if (!window.Settings || !window.Stats) {
+      sec.innerHTML = '<div class="pm-sec-t">⚙️ 부모 설정</div>' +
+        '<div class="pm-tip">통계 모듈(stats.js)이 아직 연결되지 않았어요.</div>';
+      if (statsSec) statsSec.innerHTML = '';
+      return;
+    }
+    var s = window.Settings.get();
+    var daily = window.Stats.dailyState();
+    var todayMin = Math.round(num(SD.dayMs, 0) / 60000);
+    var dailyNote = s.dailyLimitMin > 0
+      ? '오늘 ' + todayMin + '분 놀았어요. ' + s.dailyLimitMin + '분이 되면 쉬는 시간 팝업이 떠요' +
+        (daily.rested ? ' (오늘은 이미 쉬기로 했어요)' :
+          (daily.shown ? ' (오늘 ' + daily.shown + '번 알렸고, ' + daily.snoozes + '번 연장했어요)' : '')) + '.'
+      : '꺼져 있어요. 켜면 오늘 놀이 시간이 그만큼 쌓였을 때 부드럽게 쉬자고 알려 줘요.';
+    sec.innerHTML =
+      '<div class="pm-sec-t">⚙️ 부모 설정</div>' +
+      '<div class="pm-ps-lbl">기본 난이도 <small>(저장된 난이도가 없는 게임에 적용돼요)</small></div>' +
+      '<div class="pm-ps-row c3">' + DIFF_OPTS.map(function (o) {
+        return psBtn('diff:' + o[0], o[1], o[2], s.difficulty === o[0]);
+      }).join('') + '</div>' +
+      '<div class="pm-ps-lbl">🌙 하루 사용 시간 알림</div>' +
+      '<div class="pm-ps-row c5">' + LIMIT_OPTS.map(function (m) {
+        return psBtn('limit:' + m, m === 0 ? '해제' : m + '분', '', s.dailyLimitMin === m);
+      }).join('') + '</div>' +
+      '<div class="pm-tip">' + dailyNote + ' 강제로 막지 않고, 아이가 10분 연장하거나 ' +
+      '지금 쉬기를 고를 수 있어요. 위의 세션 타이머와는 별개예요.</div>' +
+      '<div class="pm-ps-lbl">소리</div>' +
+      '<div class="pm-ps-row c2">' +
+      psBtn('sound', '🔊 효과음', s.sound ? '켜짐' : '꺼짐', s.sound) +
+      psBtn('tts', '🗣️ 읽어주기', s.tts ? '켜짐' : '꺼짐', s.tts) +
+      '</div>' +
+      '<div class="pm-tip">효과음을 꺼도 피아노 연주는 그대로 나와요.</div>';
+    if (statsSec) {
+      var armed = resetArmedAt && (Date.now() - resetArmedAt < 4000);
+      statsSec.innerHTML =
+        '<div class="pm-sec-t">📈 플레이 통계 · ⭐ 별점</div>' +
+        '<div id="pm-stats-table"></div>' +
+        '<button type="button" class="pm-ps-btn pm-ps-reset' + (armed ? ' armed' : '') +
+        '" data-ps="reset">' +
+        (armed ? '정말 지울까요? 한 번 더 눌러요' : '🗑️ 통계·별점 기록 지우기') + '</button>';
+      window.Stats.renderTable($('pm-stats-table'));
+    }
+  }
+
+  function onPsClick(e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-ps]') : null;
+    if (!btn || !window.Settings) return;
+    var act = btn.getAttribute('data-ps') || '';
+    var s = window.Settings.get();
+    if (act.indexOf('diff:') === 0) {
+      window.Settings.set({ difficulty: act.slice(5) });
+      U.beep('ok');
+    } else if (act.indexOf('limit:') === 0) {
+      window.Settings.set({ dailyLimitMin: Number(act.slice(6)) });
+      U.beep('ok');
+      toast('🌙 하루 알림을 ' + (Number(act.slice(6)) ? act.slice(6) + '분으로 켰어요' : '껐어요'));
+    } else if (act === 'sound') {
+      window.Settings.set({ sound: !s.sound });
+      U.beep('ok');   /* 켤 때만 들린다(끌 때는 게이트가 막는다) */
+    } else if (act === 'tts') {
+      window.Settings.set({ tts: !s.tts });
+      U.beep('ok');
+    } else if (act === 'reset') {
+      if (resetArmedAt && Date.now() - resetArmedAt < 4000) {
+        resetArmedAt = 0;
+        if (window.Stats) window.Stats.reset();
+        toast('🗑️ 통계·별점 기록을 지웠어요');
+      } else {
+        resetArmedAt = Date.now();
+        setTimeout(function () {
+          if (resetArmedAt && Date.now() - resetArmedAt >= 4000) {
+            resetArmedAt = 0;
+            renderSettingsStats();
+          }
+        }, 4100);
+      }
+    } else {
+      return;
+    }
+    renderSettingsStats();
   }
 
   /* ── 타이머 ───────────────────────────────────── */
@@ -461,6 +624,7 @@
     gateSubmit: gateSubmit,
     gateCancel: gateCancel,
     summary: summary,
+    renderSettingsStats: renderSettingsStats,
     isResting: function () { return resting; },
     _qa: function () {
       ensureDay();

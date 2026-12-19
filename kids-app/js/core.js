@@ -95,6 +95,7 @@
 
   function showSp(em, msg) {
     showPop(em, msg, '스티커 획득! 🎉', true);
+    if (window.StarRating) { try { StarRating.mountReward(); } catch (e) {} }
   }
 
   // 스티커를 주지 않는 다독임/안내용 팝업
@@ -262,6 +263,7 @@
     stopAll();
     show('home');
     updateHomeStatus();
+    if (window.renderRecent) { try { window.renderRecent(); } catch (e) {} }
     if (window.Mission && window.Mission.refresh) window.Mission.refresh();
   }
 

@@ -69,7 +69,13 @@
       });
     }
     var k = 1;
-    while (list.length < 4) { var f = ans + '·' + k; if (!seen[f]) { seen[f] = 1; list.push(f); } k++; }
+    while (list.length < 4) {
+      /* '85cm' 같은 정답은 단위를 붙인 숫자로 채운다('85cm·1' 같은 가짜 보기 방지) */
+      var um = ans.match(/^(-?[\d,]+(?:\.\d+)?)(.*)$/);
+      var f = um ? comma(parseFloat(um[1].replace(/,/g, '')) + k) + um[2] : ans + '·' + k;
+      if (!seen[f]) { seen[f] = 1; list.push(f); }
+      k++;
+    }
     var out = { q: q, visual: visual || '', ans: ans, choices: Util.shuffle(list), explain: explain || '' };
     if (extra) for (var ek in extra) if (Object.prototype.hasOwnProperty.call(extra, ek)) out[ek] = extra[ek];
     return out;
@@ -92,35 +98,68 @@
     var a, b, c, n, i, ans, wrongs;
     switch (kind) {
 
-      case 'count': { /* 수 세기 */
+      case 'count': { /* 수 세기: 세기 / 거꾸로(1개 적게·많게) / 더 사면 몇 개 */
         n = rr(2, [5, 10, 20][diff] || opt.max || 10);
         var em = pick(FRUITS.concat(ANIMALS));
-        return mk(em + '가 몇 개일까요?', n, numWrongs(n), '하나씩 짚으며 세면 ' + n + '개예요.', rep(em, n));
+        var cForm = ri(3);
+        if (cForm === 1) {
+          var less = Math.random() < 0.5;
+          ans = less ? n - 1 : n + 1;
+          return mk('그림보다 ' + (less ? '1개 적은' : '1개 많은') + ' 수는?', ans, numWrongs(ans),
+            '그림은 ' + n + '개예요. ' + (less ? '1개 적으면 ' : '1개 많으면 ') + ans + '!', rep(em, n),
+            { formLabel: '거꾸로 생각하기' });
+        }
+        if (cForm === 2 && diff > 0) {
+          b = rr(1, 3); ans = n + b;
+          return mk(em + '가 그림만큼 있어요. ' + b + '개를 더 사면 모두 몇 개일까요?', ans, numWrongs(ans),
+            '그림은 ' + n + '개, ' + b + '개를 더하면 ' + ans + '개예요.', rep(em, n),
+            { formLabel: '이야기 문제' });
+        }
+        return mk(em + '가 몇 개일까요?', n, numWrongs(n), '하나씩 짚으며 세면 ' + n + '개예요.', rep(em, n),
+          { formLabel: '그림 세기' });
       }
-      case 'order': { /* 수의 순서 */
+      case 'order': { /* 수의 순서: 커지는/작아지는, 빈칸 위치도 바꿔 가며 */
         var step = [1, 2, pick([5, 10])][diff];
-        var start = rr(1, 30);
-        var seq = [start, start + step, start + step * 2, start + step * 3];
-        var hole = rr(1, 2);
+        var len = diff === 2 ? 5 : 4;
+        var down = diff > 0 && Math.random() < 0.4;
+        var start = down ? rr(step * len, step * len + 30) : rr(1, 30);
+        var seq = [];
+        for (i = 0; i < len; i++) seq.push(down ? start - step * i : start + step * i);
+        var hole = ri(len);
         ans = seq[hole];
         var shown = seq.map(function (v, j) { return j === hole ? '□' : v; }).join(', ');
-        return mk('□에 알맞은 수는?', ans, numWrongs(ans, step), step + '씩 커지는 순서예요. □는 ' + ans + '!', shown);
+        return mk('□에 알맞은 수는?', ans, numWrongs(ans, step),
+          step + '씩 ' + (down ? '작아지는' : '커지는') + ' 순서예요. □는 ' + ans + '!', shown,
+          { formLabel: down ? '거꾸로 세기' : '순서 찾기' });
       }
       case 'compareNum': {
         var max = opt.max || [10, 50, 100][diff];
         a = rr(1, max); b = rr(1, max);
         if (a === b) b = b % max + 1;
+        if (diff > 0 && Math.random() < 0.35) { /* 두 수 사이에 있는 수 고르기 */
+          a = rr(2, Math.max(3, max - 12)); b = a + rr(4, 10);
+          ans = rr(a + 1, b - 1);
+          return mk(a + '보다 크고 ' + b + '보다 작은 수는?', ans,
+            [a, b, b + rr(1, 5)], ans + '는 ' + a + '와 ' + b + ' 사이에 있어요.', a + '   □   ' + b,
+            { formLabel: '사이의 수 찾기' });
+        }
         var bigger = Math.random() < 0.5;
         ans = bigger ? Math.max(a, b) : Math.min(a, b);
         return mk('두 수 중 ' + (bigger ? '더 큰' : '더 작은') + ' 수는?', ans,
           [bigger ? Math.min(a, b) : Math.max(a, b)].concat(numWrongs(ans)),
-          a + '와(과) ' + b + ' 중 ' + (bigger ? '큰' : '작은') + ' 수는 ' + ans + '예요.', a + '   ' + b);
+          a + '와(과) ' + b + ' 중 ' + (bigger ? '큰' : '작은') + ' 수는 ' + ans + '예요.', a + '   ' + b,
+          { formLabel: '크기 비교' });
       }
       case 'makeNum': { /* 모으기·가르기 */
         var target = opt.target || [5, 10, 10][diff];
         a = rr(1, target - 1); ans = target - a;
-        if (Math.random() < 0.5) return mk(a + ' + □ = ' + target + '  □는?', ans, numWrongs(ans), a + '에 ' + ans + '를 더하면 ' + target + '이 돼요.', rep('🔵', a) + ' ' + rep('⚪', ans));
-        return mk(target + '은(는) ' + a + '와(과) □로 가를 수 있어요. □는?', ans, numWrongs(ans), target + ' = ' + a + ' + ' + ans + ' 예요.', rep('🔵', a) + ' ' + rep('⚪', ans));
+        var mForm = ri(3);
+        if (mForm === 0) return mk(a + ' + □ = ' + target + '  □는?', ans, numWrongs(ans), a + '에 ' + ans + '를 더하면 ' + target + '이 돼요.', rep('🔵', a) + ' ' + rep('⚪', ans), { formLabel: '빈칸 문제' });
+        if (mForm === 1) return mk(target + '은(는) ' + a + '와(과) □로 가를 수 있어요. □는?', ans, numWrongs(ans), target + ' = ' + a + ' + ' + ans + ' 예요.', rep('🔵', a) + ' ' + rep('⚪', ans), { formLabel: '가르기' });
+        var thing = pick([['🍬', '사탕'], ['✏️', '연필'], ['🍓', '딸기'], ['⭐', '별 스티커']]);
+        return mk(thing[1] + ' ' + target + '개 중 ' + a + '개를 먹었어요. 남은 ' + thing[1] + '은 몇 개일까요?', ans,
+          numWrongs(ans), target + '개에서 ' + a + '개를 빼면 ' + ans + '개가 남아요.', rep(thing[0], target),
+          { formLabel: '이야기 문제', tag: 'sub' });
       }
       case 'shape': {
         var sh = pick(SHAPES.slice(0, diff === 0 ? 3 : 5));
@@ -146,29 +185,67 @@
           wrongs = Util.shuffle(SHAPES.filter(function (s) { return s.name !== sh.name; })).slice(0, 3).map(function (s) { return s.name; });
           return mk('이 모양의 이름은?', sh.name, wrongs, '이 모양은 ' + sh.name + '이에요.', sh.em);
         }
-        var askSides = Math.random() < 0.5;
+        var shForm = ri(5);
+        if (shForm === 2 && sh.sides > 0) {
+          wrongs = Util.shuffle(SHAPES.filter(function (x) { return x.name !== sh.name; }))
+            .slice(0, 3).map(function (x) { return x.name; });
+          return mk('변이 ' + sh.sides + '개인 도형의 이름은?', sh.name, wrongs,
+            '변이 ' + sh.sides + '개면 ' + sh.name + '이에요.', '', { formLabel: '거꾸로 생각하기' });
+        }
+        if (shForm === 3) {
+          wrongs = Util.shuffle(SHAPES.filter(function (x) { return x.em !== sh.em; }))
+            .slice(0, 3).map(function (x) { return x.em; });
+          return mk(sh.name + ' 모양을 골라요.', sh.em, wrongs,
+            sh.em + ' 이 모양이 ' + sh.name + '이에요.', '', { formLabel: '그림 고르기' });
+        }
+        if (shForm === 4 && sh.sides > 0) {
+          ans = sh.sides + sh.verts;
+          return mk(sh.name + '의 변과 꼭짓점을 모두 더하면 몇 개일까요?', ans, numWrongs(ans),
+            '변 ' + sh.sides + '개 + 꼭짓점 ' + sh.verts + '개 = ' + ans + '개예요.', sh.em,
+            { formLabel: '모두 세기' });
+        }
+        var askSides = shForm === 0;
         ans = askSides ? sh.sides : sh.verts;
         return mk(sh.name + '의 ' + (askSides ? '변' : '꼭짓점') + '은 몇 개일까요?', ans, numWrongs(ans),
-          sh.name + '은 변 ' + sh.sides + '개, 꼭짓점 ' + sh.verts + '개예요.', sh.em);
+          sh.name + '은 변 ' + sh.sides + '개, 꼭짓점 ' + sh.verts + '개예요.', sh.em,
+          { formLabel: askSides ? '변 세기' : '꼭짓점 세기' });
       }
       case 'pattern': {
         var ems = Util.shuffle(FRUITS.concat(ANIMALS)).slice(0, 3);
-        var pat = diff === 0 ? [ems[0], ems[1]] : diff === 1 ? [ems[0], ems[0], ems[1]] : [ems[0], ems[1], ems[2]];
+        var pat = diff === 0 ? [ems[0], ems[1]]
+          : diff === 1 ? pick([[ems[0], ems[0], ems[1]], [ems[0], ems[1], ems[1]]])
+          : pick([[ems[0], ems[1], ems[2]], [ems[0], ems[1], ems[0], ems[2]]]);
         var seqE = [];
         for (i = 0; i < 7; i++) seqE.push(pat[i % pat.length]);
+        wrongs = ems.filter(function (e) { return e !== ans; });
+        if (Math.random() < 0.45) { /* 가운데 빈칸 채우기 */
+          var holeAt = rr(2, 5);
+          ans = pat[holeAt % pat.length];
+          var shownE = seqE.map(function (e, j) { return j === holeAt ? '□' : e; });
+          wrongs = ems.filter(function (e) { return e !== ans; })
+            .concat([pick(FRUITS.concat(ANIMALS).filter(function (e) { return ems.indexOf(e) < 0; }))]);
+          return mk('규칙을 찾아 □에 들어갈 그림을 골라요.', ans, wrongs,
+            pat.join(' ') + ' 순서가 반복돼요. □는 ' + ans + '!', shownE.join(' '),
+            { formLabel: '가운데 빈칸' });
+        }
         ans = pat[7 % pat.length];
         wrongs = ems.filter(function (e) { return e !== ans; }).concat([pick(FRUITS.concat(ANIMALS).filter(function (e) { return ems.indexOf(e) < 0; }))]);
         return mk('규칙을 찾아 다음에 올 그림을 골라요.', ans, wrongs,
-          pat.join(' ') + ' 순서가 반복돼요. 다음은 ' + ans + '!', seqE.join(' ') + ' → □\n규칙: ' + pat.join(' ') + ' 반복');
+          pat.join(' ') + ' 순서가 반복돼요. 다음은 ' + ans + '!', seqE.join(' ') + ' → □\n규칙: ' + pat.join(' ') + ' 반복',
+          { formLabel: '다음 그림 찾기' });
       }
       case 'compareUnit': { /* 길이·무게 비교 */
-        var units = [['길이', 'cm', '더 긴'], ['무게', 'kg', '더 무거운'], ['길이', 'm', '더 긴']];
+        var units = [['길이', 'cm', '더 긴', '더 짧은'], ['무게', 'kg', '더 무거운', '더 가벼운'], ['길이', 'm', '더 긴', '더 짧은']];
         var u = pick(units);
         a = rr(3, 90); b = rr(3, 90); if (a === b) b += 7;
-        ans = Math.max(a, b) + u[1];
-        return mk(u[0] + '가 ' + u[2] + ' 것은?', ans,
-          [Math.min(a, b) + u[1], (Math.max(a, b) + 5) + u[1], (Math.max(a, b) - 3) + u[1]],
-          '수가 클수록 ' + u[2].replace('더 ', '') + ' 거예요. ' + ans + '가 답!', a + u[1] + '   ' + b + u[1]);
+        var wantBig = Math.random() < 0.6;
+        var hi = Math.max(a, b), lo = Math.min(a, b);
+        ans = (wantBig ? hi : lo) + u[1];
+        wrongs = [(wantBig ? lo : hi) + u[1], (hi + 5) + u[1], Math.max(1, lo - 2) + u[1], (hi + 12) + u[1]];
+        return mk(u[0] + '가 ' + (wantBig ? u[2] : u[3]) + ' 것은?', ans, wrongs,
+          '수가 ' + (wantBig ? '클수록 ' + u[2].replace('더 ', '') : '작을수록 ' + u[3].replace('더 ', '')) +
+          ' 거예요. ' + ans + '가 답!', a + u[1] + '   ' + b + u[1],
+          { formLabel: wantBig ? '더 큰 것 찾기' : '거꾸로 비교하기' });
       }
       case 'place': { /* 자리값 */
         var digits = opt.digits || 2;
@@ -177,15 +254,30 @@
         var names = ['일', '십', '백', '천', '만'];
         var pos = rr(0, digits - 1);
         ans = Math.floor(n / Math.pow(10, pos)) % 10;
-        if (diff === 0 && digits === 2 && Math.random() < 0.5) {
+        if (digits === 2 && Math.random() < 0.55) {
           var tens = Math.floor(n / 10), ones = n % 10;
+          if (Math.random() < 0.5) { /* 거꾸로: 묶음을 보고 수 맞히기 */
+            return mk('10개씩 ' + tens + '묶음과 낱개 ' + ones + '개는 얼마일까요?', n, numWrongs(n, 10),
+              '10이 ' + tens + '개면 ' + (tens * 10) + ', 낱개 ' + ones + '개를 더하면 ' + n + '이에요.',
+              rep('🟦', tens) + ' ' + rep('⬜', ones), { formLabel: '거꾸로 생각하기' });
+          }
           return mk(n + '은(는) 10개씩 묶음 몇 개와 낱개 몇 개일까요?',
             tens + '묶음, ' + ones + '개',
-            [(tens + 1) + '묶음, ' + ones + '개', tens + '묶음, ' + ((ones + 1) % 10) + '개', ones + '묶음, ' + tens + '개'],
-            n + ' = 10이 ' + tens + '개, 1이 ' + ones + '개예요.', String(n));
+            [(tens + 1) + '묶음, ' + ones + '개', tens + '묶음, ' + ((ones + 1) % 10) + '개',
+             ones + '묶음, ' + tens + '개', (tens + 2) + '묶음, ' + ones + '개'],
+            n + ' = 10이 ' + tens + '개, 1이 ' + ones + '개예요.', String(n), { formLabel: '묶어 세기' });
+        }
+        if (diff > 0 && Math.random() < 0.3) {
+          var jump = pick([10, 100].slice(0, digits - 1));
+          ans = n + jump;
+          return mk(comma(n) + '보다 ' + jump + ' 큰 수는?', comma(ans),
+            [comma(n + jump / 10), comma(n - jump), comma(ans + jump)],
+            names[Math.log10(jump)] + '의 자리 숫자가 1 커져요. ' + comma(ans) + '!', comma(n),
+            { formLabel: '자리값 활용' });
         }
         return mk(comma(n) + '에서 ' + names[pos] + '의 자리 숫자는?', ans, numWrongs(ans),
-          comma(n) + '의 ' + names[pos] + '의 자리 숫자는 ' + ans + '이에요.', comma(n));
+          comma(n) + '의 ' + names[pos] + '의 자리 숫자는 ' + ans + '이에요.', comma(n),
+          { formLabel: '자리 찾기' });
       }
       case 'addsub': { /* 덧셈·뺄셈 (opt.level 1~4) */
         var lv = opt.level || 1;
@@ -209,8 +301,29 @@
           if (sub && a < b) { var t3 = a; a = b; b = t3; }
         }
         ans = sub ? a - b : a + b;
-        return mk(a + (sub ? ' − ' : ' + ') + b + ' = ?', ans, numWrongs(ans),
-          a + (sub ? '에서 ' + b + '를 빼면 ' : '에 ' + b + '를 더하면 ') + ans + '이에요.');
+        var explain = a + (sub ? '에서 ' + b + '를 빼면 ' : '에 ' + b + '를 더하면 ') + ans + '이에요.';
+        var tag = sub ? 'sub' : 'add';
+        var aForm = ri(10);
+        if (aForm < 3) { /* 빈칸: 거꾸로 생각하기 */
+          if (sub) {
+            return Math.random() < 0.5
+              ? mk(a + ' − □ = ' + ans + '  □는?', b, numWrongs(b), explain, '', { formLabel: '빈칸 문제', tag: tag })
+              : mk('□ − ' + b + ' = ' + ans + '  □는?', a, numWrongs(a), explain, '', { formLabel: '빈칸 문제', tag: tag });
+          }
+          return Math.random() < 0.5
+            ? mk(a + ' + □ = ' + ans + '  □는?', b, numWrongs(b), explain, '', { formLabel: '빈칸 문제', tag: tag })
+            : mk('□ + ' + b + ' = ' + ans + '  □는?', a, numWrongs(a), explain, '', { formLabel: '빈칸 문제', tag: tag });
+        }
+        if (aForm < 5) { /* 이야기 문제 */
+          var obj = pick([['🍬', '사탕'], ['✏️', '연필'], ['🍎', '사과'], ['📚', '책'], ['⭐', '별 스티커']]);
+          var story = sub
+            ? obj[1] + '가 ' + a + '개 있었는데 ' + b + '개를 친구에게 줬어요. 남은 ' + obj[1] + '은 몇 개일까요?'
+            : obj[1] + '가 ' + a + '개 있는데 ' + b + '개를 더 샀어요. 모두 몇 개일까요?';
+          return mk(story, ans, numWrongs(ans), explain,
+            lv === 1 ? rep(obj[0], a) : obj[0], { formLabel: '이야기 문제', tag: tag });
+        }
+        return mk(a + (sub ? ' − ' : ' + ') + b + ' = ?', ans, numWrongs(ans), explain, '',
+          { formLabel: '계산 문제', tag: tag });
       }
       case 'clock': {
         var h = rr(1, 12);
@@ -222,19 +335,42 @@
           h + '시 ' + ((m + 30) % 60 === 0 ? '정각' : ((m + 30) % 60) + '분'),
           ((h + 10) % 12 + 1) + '시 ' + (m === 0 ? '30분' : '정각')];
         var clockEm = m === 0 ? '🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛'.match(/./gu)[h - 1]
-          : m === 30 ? '🕜🕝🕞🕟🕠🕡🕢🕣🕤🕥🕦🕧'.match(/./gu)[h - 1] : '🕐';
+          : m === 30 ? '🕜🕝🕞🕟🕠🕡🕢🕣🕤🕥🕦🕧'.match(/./gu)[h - 1] : '⏰';
+        if (Math.random() < 0.35) { /* 거꾸로: 시각을 보고 바늘 위치 맞히기 */
+          return mk(ans + '에는 긴바늘이 숫자 몇을 가리킬까요?', longPos,
+            [String((Number(longPos) % 12) + 1), String(((Number(longPos) + 10) % 12) + 1),
+             String(((Number(longPos) + 4) % 12) + 1)],
+            '긴바늘은 5분마다 숫자 하나씩 움직여요. ' + ans + '에는 ' + longPos + '을(를) 가리켜요.', clockEm,
+            { formLabel: '거꾸로 생각하기' });
+        }
         return mk('긴바늘이 ' + longPos + '을(를) 가리키고, 짧은바늘이 ' + h + ' 근처예요. 몇 시 몇 분일까요?',
-          ans, wrongs, '긴바늘은 분, 짧은바늘은 시를 나타내요. ' + ans + '!', clockEm);
+          ans, wrongs, '긴바늘은 분, 짧은바늘은 시를 나타내요. ' + ans + '!', clockEm,
+          { formLabel: '시계 읽기' });
       }
       case 'graph': { /* 분류·표·그래프: 그림 개수 세기 */
         var cats = Util.shuffle(ANIMALS).slice(0, 3);
-        var counts = cats.map(function () { return rr(2, 4 + diff * 3); });
+        /* 가장 많은/적은 동물이 하나로 정해지도록 개수를 모두 다르게 만든다(동점 방지) */
+        var counts = Util.shuffle([2, 3, 4, 5, 6, 7, 8, 9, 10].slice(0, 5 + diff * 2)).slice(0, 3);
         var visual = cats.map(function (em, j) { return em + ' ' + rep('●', counts[j]); }).join('\n');
-        if (diff === 0 || Math.random() < 0.5) {
+        var gForm = ri(10);
+        if (gForm < 4) {
           var mi = counts.indexOf(Math.max.apply(null, counts));
           ans = cats[mi];
           return mk('가장 많은 동물은?', ans, cats.filter(function (e) { return e !== ans; }).concat([pick(FRUITS)]),
-            '● 개수를 세면 ' + ans + '가 ' + counts[mi] + '개로 가장 많아요.', visual);
+            '● 개수를 세면 ' + ans + '가 ' + counts[mi] + '개로 가장 많아요.', visual,
+            { formLabel: '그래프 읽기' });
+        }
+        if (gForm < 6) {
+          var li = counts.indexOf(Math.min.apply(null, counts));
+          ans = cats[li];
+          return mk('가장 적은 동물은?', ans, cats.filter(function (e) { return e !== ans; }).concat([pick(FRUITS)]),
+            '● 개수를 세면 ' + ans + '가 ' + counts[li] + '개로 가장 적어요.', visual,
+            { formLabel: '거꾸로 읽기' });
+        }
+        if (gForm < 8) {
+          ans = counts[0] + counts[1] + counts[2];
+          return mk('동물은 모두 몇 마리일까요?', ans, numWrongs(ans),
+            counts.join(' + ') + ' = ' + ans + '마리예요.', visual, { formLabel: '모두 세기' });
         }
         a = counts[0]; b = counts[1];
         ans = Math.abs(a - b);
@@ -247,14 +383,37 @@
         var em2 = pick(FRUITS);
         var groups = [];
         for (i = 0; i < b; i++) groups.push(rep(em2, a));
+        if (Math.random() < 0.35) {
+          return mk(em2 + '가 ' + a + '개씩 □묶음이면 모두 ' + ans + '개예요. □는?', b, numWrongs(b),
+            a + '×' + b + ' = ' + ans + '이므로 □는 ' + b + '예요.', groups.join('  '),
+            { formLabel: '빈칸 문제' });
+        }
         return mk(em2 + '가 ' + a + '개씩 ' + b + '묶음 있어요. 모두 몇 개일까요?', ans, numWrongs(ans, a),
-          a + '씩 ' + b + '묶음은 ' + a + '×' + b + ' = ' + ans + '개예요.', groups.join('  '));
+          a + '씩 ' + b + '묶음은 ' + a + '×' + b + ' = ' + ans + '개예요.', groups.join('  '),
+          { formLabel: '그림 보고 곱하기' });
       }
       case 'gugu': {
         a = rr(2, diff === 0 ? 5 : 9); b = rr(2, diff === 2 ? 9 : 6);
         ans = a * b;
+        var gExplain = a + '단 구구단! ' + a + '×' + b + ' = ' + ans + '이에요.';
+        var gForm2 = ri(10);
+        if (gForm2 < 3) {
+          return Math.random() < 0.5
+            ? mk(a + ' × □ = ' + ans + '  □는?', b, numWrongs(b), gExplain, '', { formLabel: '빈칸 문제' })
+            : mk('□ × ' + b + ' = ' + ans + '  □는?', a, numWrongs(a), gExplain, '', { formLabel: '빈칸 문제' });
+        }
+        if (gForm2 < 5) {
+          return mk(ans + ' ÷ ' + a + ' = ?', b, numWrongs(b),
+            a + '×' + b + ' = ' + ans + '이므로 ' + ans + '÷' + a + ' = ' + b + '예요.', '',
+            { formLabel: '거꾸로 생각하기' });
+        }
+        if (gForm2 < 7) {
+          var bag = pick([['🍬', '사탕'], ['🍪', '과자'], ['🖍️', '크레용']]);
+          return mk(bag[1] + '가 한 봉지에 ' + a + '개씩, ' + b + '봉지 있어요. 모두 몇 개일까요?', ans,
+            numWrongs(ans, a), gExplain, bag[0], { formLabel: '이야기 문제' });
+        }
         return mk(a + ' × ' + b + ' = ?', ans, [ans + a, ans - a, ans + b, ans + 1].filter(function (x) { return x > 0; }),
-          a + '단 구구단! ' + a + '×' + b + ' = ' + ans + '이에요.');
+          gExplain, '', { formLabel: '구구단' });
       }
       case 'mul': { /* opt.level: 1 두자리×한자리, 2 두자리×두자리, 3 세자리×두자리 */
         var mlv = opt.level || 1;
@@ -262,8 +421,21 @@
         else if (mlv === 2) { a = rr(12, diff === 2 ? 89 : 49); b = rr(12, diff === 0 ? 29 : 79); }
         else { a = rr(120, 890); b = rr(12, diff === 0 ? 29 : 69); }
         ans = a * b;
+        var mulForm = ri(10);
+        if (mulForm < 3) { /* 답이 같은 식 고르기(교환법칙) */
+          return mk(a + ' × ' + b + '와 답이 같은 식은?', b + ' × ' + a,
+            [(a + 1) + ' × ' + b, a + ' × ' + (b + 1), (a - 1) + ' × ' + b],
+            '곱하는 순서를 바꿔도 답은 같아요. ' + b + '×' + a + ' = ' + comma(ans) + '!', '',
+            { formLabel: '같은 답 찾기' });
+        }
+        if (mulForm < 5) {
+          var box = pick([['🍎', '사과'], ['📦', '상자 속 연필'], ['🍪', '과자']]);
+          return mk(box[1] + '가 한 상자에 ' + a + '개씩, ' + b + '상자 있어요. 모두 몇 개일까요?', ans,
+            [ans + a, ans - b, ans + 10].filter(function (x) { return x > 0; }),
+            a + '×' + b + ' = ' + comma(ans) + '개예요.', box[0], { formLabel: '이야기 문제' });
+        }
         return mk(a + ' × ' + b + ' = ?', ans, [ans + a, ans - b, ans + 10, ans - 10].filter(function (x) { return x > 0; }),
-          '자리별로 나누어 곱하면 ' + comma(ans) + '이에요.');
+          '자리별로 나누어 곱하면 ' + comma(ans) + '이에요.', '', { formLabel: '계산 문제' });
       }
       case 'div': { /* opt.level: 1 구구 나눗셈, 2 두자리÷한자리, 3 세자리÷두자리 */
         var dlv = opt.level || 1, q;
@@ -271,8 +443,19 @@
         else if (dlv === 2) { b = rr(2, 9); q = rr(11, diff === 2 ? 48 : 29); }
         else { b = rr(12, diff === 0 ? 29 : 68); q = rr(11, 39); }
         a = b * q; ans = q;
-        return mk(a + ' ÷ ' + b + ' = ?', ans, numWrongs(ans),
-          b + '×' + q + ' = ' + a + '이므로 ' + a + '÷' + b + ' = ' + q + '예요.');
+        var divExplain = b + '×' + q + ' = ' + a + '이므로 ' + a + '÷' + b + ' = ' + q + '예요.';
+        var divForm = ri(10);
+        if (divForm < 3) {
+          return Math.random() < 0.5
+            ? mk('□ ÷ ' + b + ' = ' + q + '  □는?', a, numWrongs(a, b), divExplain, '', { formLabel: '빈칸 문제' })
+            : mk(a + ' ÷ □ = ' + q + '  □는?', b, numWrongs(b), divExplain, '', { formLabel: '빈칸 문제' });
+        }
+        if (divForm < 5) {
+          var share = pick([['🍬', '사탕'], ['🍓', '딸기'], ['🖍️', '크레용']]);
+          return mk(share[1] + ' ' + a + '개를 ' + b + '명에게 똑같이 나눠 주면 한 명에 몇 개일까요?', ans,
+            numWrongs(ans), divExplain, share[0], { formLabel: '이야기 문제' });
+        }
+        return mk(a + ' ÷ ' + b + ' = ?', ans, numWrongs(ans), divExplain, '', { formLabel: '계산 문제' });
       }
       case 'length': { /* cm·m 변환과 길이 계산 */
         if (Math.random() < 0.5) {
@@ -280,6 +463,13 @@
           ans = a * 100 + b;
           return mk(a + 'm ' + (b ? b + 'cm' : '') + '는 몇 cm일까요?', ans, numWrongs(ans, 50),
             '1m = 100cm예요. ' + a + 'm는 ' + (a * 100) + 'cm' + (b ? ', 여기에 ' + b + 'cm를 더해요.' : '예요.'));
+        }
+        if (Math.random() < 0.25) {
+          a = rr(1, 9); b = pick([10, 25, 50, 75]);
+          return mk((a * 100 + b) + 'cm는 몇 m 몇 cm일까요?', a + 'm ' + b + 'cm',
+            [a + 'm ' + (b + 10) + 'cm', (a + 1) + 'm ' + b + 'cm', b + 'm ' + a + 'cm'],
+            '100cm가 1m예요. ' + (a * 100 + b) + 'cm = ' + a + 'm ' + b + 'cm!', '',
+            { formLabel: '거꾸로 바꾸기' });
         }
         a = rr(15, 90); b = rr(10, 80);
         var lsub = Math.random() < 0.5;
@@ -291,16 +481,41 @@
       case 'timeCalc': {
         if (diff === 0 || Math.random() < 0.4) {
           a = pick([1, 2, 3]); ans = a * 60;
+          var tForm = ri(3);
+          if (tForm === 1) {
+            return mk(ans + '분은 몇 시간일까요?', a + '시간',
+              [(a + 1) + '시간', Math.max(1, a - 1) + '시간', (a + 2) + '시간'],
+              '60분이 1시간이므로 ' + ans + '분 = ' + a + '시간이에요.', '⏰',
+              { formLabel: '거꾸로 바꾸기' });
+          }
+          if (tForm === 2) {
+            b = pick([5, 10, 15, 20, 25, 35, 40, 45, 50, 55]);
+            if (Math.random() < 0.5) {
+              return mk('1시간 ' + b + '분은 몇 분일까요?', 60 + b, numWrongs(60 + b, 10),
+                '1시간은 60분이라서 60 + ' + b + ' = ' + (60 + b) + '분이에요.', '⏰',
+                { formLabel: '시간 바꾸기' });
+            }
+            return mk('30분에 ' + b + '분을 더하면 몇 분일까요?', 30 + b, numWrongs(30 + b, 10),
+              '30 + ' + b + ' = ' + (30 + b) + '분이에요.', '⏰', { formLabel: '분 더하기' });
+          }
           return mk(a + '시간은 몇 분일까요?', ans, [ans + 10, ans - 10, a * 100, ans + 30],
-            '1시간 = 60분이므로 ' + a + '시간 = ' + ans + '분이에요.');
+            '1시간 = 60분이므로 ' + a + '시간 = ' + ans + '분이에요.', '⏰',
+            { formLabel: '시간 바꾸기' });
         }
         var hh = rr(1, 10), mm = pick([0, 10, 20, 30, 40]);
         var add = pick([10, 20, 30, 40, 50]);
         var tot = hh * 60 + mm + add;
-        ans = Math.floor(tot / 60) + '시 ' + (tot % 60 === 0 ? '정각' : (tot % 60) + '분');
-        wrongs = [hh + '시 ' + ((mm + add) % 60) + '분', (Math.floor(tot / 60) + 1) + '시 ' + (tot % 60) + '분', hh + '시 정각'];
+        var fmtT = function (t) { return Math.floor(t / 60) + '시 ' + (t % 60 === 0 ? '정각' : (t % 60) + '분'); };
+        ans = fmtT(tot);
+        wrongs = [fmtT(tot + 60), fmtT(Math.max(60, tot - 60)), fmtT(tot + 10), fmtT(tot - 10)];
+        if (Math.random() < 0.3) { /* 거꾸로: 몇 분 지났는지 묻기 */
+          return mk(hh + '시 ' + (mm === 0 ? '정각' : mm + '분') + '에서 ' + ans + '까지는 몇 분이 지났을까요?',
+            add + '분', [(add + 10) + '분', Math.max(10, add - 10) + '분', (add + 30) + '분'],
+            mm + '분에 ' + add + '분을 더하면 ' + ans + '이에요.', '⏰', { formLabel: '거꾸로 생각하기' });
+        }
         return mk(hh + '시 ' + (mm === 0 ? '정각' : mm + '분') + '에서 ' + add + '분이 지나면 몇 시 몇 분일까요?',
-          ans, wrongs, mm + '분에 ' + add + '분을 더하면 ' + ans + '이에요.', '⏰');
+          ans, wrongs, mm + '분에 ' + add + '분을 더하면 ' + ans + '이에요.', '⏰',
+          { formLabel: '시간 계산' });
       }
       case 'fracIntro': {
         var d = rr(2, diff === 2 ? 9 : 6);
@@ -310,6 +525,14 @@
           return mk('전체를 똑같이 ' + d + '로 나눈 것 중 ' + n + '만큼을 분수로 쓰면?', ans,
             [d + '/' + n, (n + 1) + '/' + d, n + '/' + (d + 1)],
             d + '분의 ' + n + ', 즉 ' + ans + '라고 써요.', rep('🟦', n) + rep('⬜', d - n));
+        }
+        if (Math.random() < 0.3) {
+          n = rr(1, d - 1);
+          ans = n + '/' + d;
+          return mk(d + '분의 ' + n + '을 분수로 쓰면?', ans,
+            [d + '/' + n, (n + 1) + '/' + d, n + '/' + (d + 1)],
+            '아래에 ' + d + ', 위에 ' + n + '을 써서 ' + ans + '예요.', rep('🟦', n) + rep('⬜', d - n),
+            { formLabel: '말을 분수로' });
         }
         var d2 = d + rr(1, 4);
         ans = '1/' + d;
@@ -348,22 +571,68 @@
         a = rr(2, 9);
         if (diff === 0) {
           ans = a * 10000;
+          var bForm = ri(3);
+          if (bForm === 1) {
+            return mk(comma(ans) + '은(는) 몇 만일까요?', a + '만',
+              [(a + 1) + '만', Math.max(1, a - 1) + '만', (a * 10) + '만'],
+              '10,000이 1만이므로 ' + comma(ans) + '은(는) ' + a + '만이에요.', '',
+              { formLabel: '거꾸로 생각하기' });
+          }
+          if (bForm === 2) {
+            return mk(a + '만보다 1만 큰 수는?', (a + 1) + '만',
+              [(a + 2) + '만', Math.max(1, a - 1) + '만', a + '만 1천'],
+              a + '만에 1만을 더하면 ' + (a + 1) + '만이에요.', '', { formLabel: '큰 수 세기' });
+          }
           return mk(a + '만은 얼마일까요?', comma(ans), [comma(a * 1000), comma(a * 100000), comma(ans + 10000)],
-            '1만은 10,000이에요. ' + a + '만은 ' + comma(ans) + '!');
+            '1만은 10,000이에요. ' + a + '만은 ' + comma(ans) + '!', '', { formLabel: '큰 수 읽기' });
         }
         var man = rr(12, 98), rest = rr(0, 9) * 1000;
         n = man * 10000 + rest;
         ans = man;
+        var bigForm = ri(3);
+        if (bigForm === 1) {
+          return mk(man + '만 ' + (rest ? comma(rest) : '') + '은(는) 얼마일까요?', comma(n),
+            [comma(n + 10000), comma(n - 10000), comma(man * 1000 + rest)],
+            man + '만은 ' + comma(man * 10000) + (rest ? ', 여기에 ' + comma(rest) + '을 더해요.' : '이에요.'),
+            '', { formLabel: '거꾸로 생각하기' });
+        }
+        if (bigForm === 2) {
+          return mk(comma(n) + '보다 1만 큰 수는?', comma(n + 10000),
+            [comma(n + 1000), comma(n - 10000), comma(n + 20000)],
+            '만의 자리 숫자가 1 커져요. ' + comma(n + 10000) + '!', '', { formLabel: '자리값 활용' });
+        }
         return mk(comma(n) + '에서 만의 자리까지의 수는 몇 만일까요?', ans + '만',
           [(man + 1) + '만', (man - 1) + '만', Math.floor(man / 10) + '만'],
-          comma(n) + '은(는) ' + man + '만 ' + (rest ? comma(rest) : '') + '이에요.');
+          comma(n) + '은(는) ' + man + '만 ' + (rest ? comma(rest) : '') + '이에요.', '',
+          { formLabel: '큰 수 읽기' });
       }
       case 'angle': {
         if (diff === 0) {
-          var deg = pick([30, 45, 60, 90, 120, 150, 180]);
+          if (Math.random() < 0.35) {
+            var wantKind = pick(['예각', '둔각']);
+            var degPool = Util.shuffle([20, 35, 50, 70, 85, 95, 110, 130, 160]);
+            var okDeg2 = degPool.filter(function (x) { return wantKind === '예각' ? x < 90 : x > 90; })[0];
+            var noDegs2 = degPool.filter(function (x) { return wantKind === '예각' ? x > 90 : x < 90; }).slice(0, 3);
+            return mk(wantKind + '인 각은 몇 도일까요?', okDeg2 + '°',
+              noDegs2.map(function (x) { return x + '°'; }),
+              (wantKind === '예각' ? '90°보다 작으면 예각' : '90°보다 크면 둔각') + '이에요. ' + okDeg2 + '°!',
+              '📐', { formLabel: '거꾸로 생각하기' });
+          }
+          var deg = pick([20, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180]);
           ans = deg < 90 ? '예각' : deg === 90 ? '직각' : deg === 180 ? '평각' : '둔각';
           return mk(deg + '°인 각은 무슨 각일까요?', ans, ['예각', '직각', '둔각', '평각'].filter(function (x) { return x !== ans; }),
-            '90°보다 작으면 예각, 90°는 직각, 90°보다 크면 둔각이에요.', '📐');
+            '90°보다 작으면 예각, 90°는 직각, 90°보다 크면 둔각이에요.', '📐',
+            { formLabel: '각 이름 찾기' });
+        }
+        if (Math.random() < 0.35) {
+          var bigger90 = Math.random() < 0.5;
+          var degs = Util.shuffle([30, 45, 60, 75, 105, 120, 135, 150]);
+          var okDeg = degs.filter(function (x) { return bigger90 ? x > 90 : x < 90; })[0];
+          var noDegs = degs.filter(function (x) { return bigger90 ? x < 90 : x > 90; }).slice(0, 3);
+          return mk('직각(90°)보다 ' + (bigger90 ? '큰' : '작은') + ' 각은?', okDeg + '°',
+            noDegs.map(function (x) { return x + '°'; }),
+            okDeg + '°는 90°보다 ' + (bigger90 ? '커서 둔각' : '작아서 예각') + '이에요.', '📐',
+            { formLabel: '크기 비교' });
         }
         a = rr(25, 80); b = rr(25, 80);
         if (a + b >= 170) b = 160 - a;
@@ -375,20 +644,33 @@
       case 'concept': { /* 개념 확인 문제 은행 opt.bank */
         var bank = CONCEPT_BANKS[opt.bank] || [];
         var item = pick(bank);
-        return mk(item[0], item[1], item[2], item[3], item[4] || '', { tag: tagForBank(opt.bank, item[0]) });
+        if (bank.length >= 4 && Math.random() < 0.4) {
+          /* 거꾸로: 이름을 보고 맞는 설명 고르기(같은 은행의 다른 설명이 보기) */
+          var otherExplains = Util.shuffle(bank.filter(function (x) { return x !== item; }))
+            .slice(0, 3).map(function (x) { return x[3]; });
+          return mk('“' + item[1] + '”에 대한 설명으로 맞는 것은?', item[3], otherExplains,
+            item[3], item[4] || '', { tag: tagForBank(opt.bank, item[0]), formLabel: '설명 고르기' });
+        }
+        return mk(item[0], item[1], item[2], item[3], item[4] || '',
+          { tag: tagForBank(opt.bank, item[0]), formLabel: '개념 확인' });
       }
       case 'geoMove': return geoMove(diff);        /* 평면도형의 이동: 결과/움직임 고르기 */
       case 'geoSym': return geoSym(diff);          /* 합동과 대칭: 축·완성·합동 고르기 */
       case 'geoSolid': return geoSolid(diff);      /* 각기둥·각뿔: 입체 모양·전개도 */
       case 'geoCylinder': return geoCylinder(diff); /* 원기둥·원뿔·구: 모양·전개도 */
       case 'rule': {
-        var type = ri(3);
+        var type = ri(4);
         var s0, sStep, seqN = [];
-        if (type === 0) { s0 = rr(2, 20); sStep = rr(2, 9); for (i = 0; i < 4; i++) seqN.push(s0 + sStep * i); ans = s0 + sStep * 4; }
-        else if (type === 1) { s0 = rr(1, 5); for (i = 0; i < 4; i++) seqN.push(s0 * Math.pow(2, i)); ans = s0 * 16; }
-        else { s0 = rr(1, 10); seqN = [s0]; var inc = 1; for (i = 1; i < 4; i++) { seqN.push(seqN[i - 1] + inc); inc++; } ans = seqN[3] + inc; }
+        if (type === 0) { s0 = rr(2, 20); sStep = rr(2, 9); for (i = 0; i < 5; i++) seqN.push(s0 + sStep * i); }
+        else if (type === 1) { s0 = rr(1, 5); for (i = 0; i < 5; i++) seqN.push(s0 * Math.pow(2, i)); }
+        else if (type === 2) { s0 = rr(1, 10); seqN = [s0]; var inc = 1; for (i = 1; i < 5; i++) { seqN.push(seqN[i - 1] + inc); inc++; } }
+        else { sStep = rr(2, 9); s0 = rr(sStep * 5, sStep * 5 + 30); for (i = 0; i < 5; i++) seqN.push(s0 - sStep * i); }
+        var holeN = Math.random() < 0.45 ? rr(1, 3) : 4;
+        ans = seqN[holeN];
+        var shownN = seqN.map(function (v, j) { return j === holeN ? '□' : v; }).join(', ');
         return mk('수의 규칙을 찾아 □에 알맞은 수를 골라요.', ans, numWrongs(ans, 5),
-          '규칙을 찾으면 다음 수는 ' + ans + '이에요.', seqN.join(', ') + ', □');
+          '규칙을 찾으면 □는 ' + ans + '이에요.', shownN,
+          { formLabel: holeN === 4 ? '다음 수 찾기' : '가운데 빈칸' });
       }
       case 'fracAddSame': {
         var fd = rr(3, diff === 2 ? 12 : 9);
@@ -399,8 +681,15 @@
         var rn = fsub ? a - b : a + b;
         ans = fracStr(rn, fd);
         wrongs = [fracStr(rn + 1, fd), fracStr(Math.abs(rn - 1) || 1, fd), fracStr(rn, fd + 1)];
+        if (Math.random() < 0.3) {
+          return mk(a + '/' + fd + (fsub ? ' − □ = ' : ' + □ = ') + ans + '  □는?', b + '/' + fd,
+            [fracStr(b + 1, fd), fracStr(Math.max(1, b - 1), fd), b + '/' + (fd + 1)],
+            '분모가 같으면 분자끼리 ' + (fsub ? '빼요' : '더해요') + '. □는 ' + b + '/' + fd + '!',
+            '', { formLabel: '빈칸 문제' });
+        }
         return mk(a + '/' + fd + (fsub ? ' − ' : ' + ') + b + '/' + fd + ' = ?', ans, wrongs,
-          '분모가 같으면 분자끼리 ' + (fsub ? '빼요' : '더해요') + '. 답은 ' + ans + '!');
+          '분모가 같으면 분자끼리 ' + (fsub ? '빼요' : '더해요') + '. 답은 ' + ans + '!',
+          '', { formLabel: '계산 문제' });
       }
       case 'decAdd': {
         var places = diff === 2 ? 100 : 10;
@@ -410,26 +699,51 @@
         if (dsub && a < b) { var t6 = a; a = b; b = t6; }
         var dans = Math.round((dsub ? a - b : a + b) * 100) / 100;
         ans = decStr(dans);
+        if (Math.random() < 0.3) {
+          return mk(decStr(a) + (dsub ? ' − □ = ' : ' + □ = ') + ans + '  □는?', decStr(b), decWrongs(b),
+            '소수점 자리를 맞춰 계산하면 □는 ' + decStr(b) + '예요.', '', { formLabel: '빈칸 문제' });
+        }
         return mk(decStr(a) + (dsub ? ' − ' : ' + ') + decStr(b) + ' = ?', ans, decWrongs(dans),
-          '소수점 자리를 맞춰 계산하면 ' + ans + '이에요.');
+          '소수점 자리를 맞춰 계산하면 ' + ans + '이에요.', '', { formLabel: '계산 문제' });
       }
       case 'polygon': {
         var sides = rr(3, 8);
         var names2 = { 3: '삼각형', 4: '사각형', 5: '오각형', 6: '육각형', 7: '칠각형', 8: '팔각형' };
+        if (Math.random() < 0.35) {
+          var otherNames = Object.keys(names2).map(function (k) { return names2[k]; })
+            .filter(function (x) { return x !== names2[sides]; });
+          return mk('변이 ' + sides + '개인 다각형의 이름은?', names2[sides],
+            Util.shuffle(otherNames).slice(0, 3),
+            '변이 ' + sides + '개면 ' + names2[sides] + '이에요.', '', { formLabel: '거꾸로 생각하기' });
+        }
         if (diff < 2 || Math.random() < 0.5) {
+          var askV = Math.random() < 0.5;
           ans = sides;
-          return mk(names2[sides] + '의 변은 몇 개일까요?', ans, numWrongs(ans),
-            names2[sides] + '은 변이 ' + sides + '개예요.');
+          return mk(names2[sides] + '의 ' + (askV ? '꼭짓점' : '변') + '은 몇 개일까요?', ans, numWrongs(ans),
+            names2[sides] + '은 변과 꼭짓점이 모두 ' + sides + '개예요.', '',
+            { formLabel: askV ? '꼭짓점 세기' : '변 세기' });
+        }
+        if (Math.random() < 0.4) {
+          ans = sides * (sides - 3) / 2;
+          return mk(names2[sides] + '의 대각선은 모두 몇 개일까요?', ans, numWrongs(ans, sides),
+            '한 꼭짓점에서 ' + (sides - 3) + '개씩, 겹치는 것을 빼면 모두 ' + ans + '개예요.', '',
+            { formLabel: '대각선 세기' });
         }
         ans = sides - 3;
         return mk(names2[sides] + '의 한 꼭짓점에서 그을 수 있는 대각선은 몇 개일까요?', ans, numWrongs(ans),
-          '자기 자신과 이웃한 두 꼭짓점을 빼면 ' + sides + ' − 3 = ' + ans + '개예요.');
+          '자기 자신과 이웃한 두 꼭짓점을 빼면 ' + sides + ' − 3 = ' + ans + '개예요.', '',
+          { formLabel: '대각선 세기' });
       }
       case 'mixed': { /* 자연수 혼합 계산 */
         a = rr(2, 15); b = rr(2, 9); c = rr(2, 9);
         var form = ri(3);
         if (form === 0) { ans = a + b * c; return mk(a + ' + ' + b + ' × ' + c + ' = ?', ans, numWrongs(ans, b), '곱셈을 먼저 해요. ' + b + '×' + c + '=' + (b * c) + ', ' + a + '+' + (b * c) + '=' + ans + '!'); }
         if (form === 1) { ans = (a + b) * c; return mk('(' + a + ' + ' + b + ') × ' + c + ' = ?', ans, numWrongs(ans, c), '괄호 안을 먼저 해요. ' + (a + b) + '×' + c + '=' + ans + '!'); }
+        if (form === 2 && Math.random() < 0.5) {
+          ans = (a + b) * c;
+          return mk('(□ + ' + b + ') × ' + c + ' = ' + ans + '  □는?', a, numWrongs(a, c),
+            '괄호 안은 ' + (a + b) + '이어야 해요. □는 ' + a + '!', '', { formLabel: '빈칸 문제' });
+        }
         var dvd = b * c; ans = dvd / b + a;
         return mk(dvd + ' ÷ ' + b + ' + ' + a + ' = ?', ans, numWrongs(ans, b), '나눗셈을 먼저 해요. ' + dvd + '÷' + b + '=' + c + ', ' + c + '+' + a + '=' + ans + '!');
       }
@@ -439,7 +753,16 @@
           ans = a;
           wrongs = [a + 1, a + 2, Math.max(1, a - 1)].filter(function (x) { return n % x !== 0; });
           while (wrongs.length < 3) wrongs.push(n + wrongs.length + 2);
-          return mk(n + '의 약수인 수는?', ans, wrongs, n + '은(는) ' + a + '로 나누어떨어져요. ' + a + '는 ' + n + '의 약수!');
+          if (Math.random() < 0.4) {
+            var mult = a * rr(3, 6);
+            var mWrongs = [mult + 1, mult + a - 1, mult - 1].filter(function (x) { return x % a !== 0; });
+            while (mWrongs.length < 3) mWrongs.push(mult + mWrongs.length + 2);
+            return mk(a + '의 배수인 수는?', mult, mWrongs,
+              mult + '은(는) ' + a + '×' + (mult / a) + '이라서 ' + a + '의 배수예요.', '',
+              { formLabel: '배수 찾기' });
+          }
+          return mk(n + '의 약수인 수는?', ans, wrongs, n + '은(는) ' + a + '로 나누어떨어져요. ' + a + '는 ' + n + '의 약수!',
+            '', { formLabel: '약수 찾기' });
         }
         a = rr(3, 12); b = rr(3, 12);
         if (Math.random() < 0.5) {
@@ -454,8 +777,15 @@
       case 'correspond': {
         var mul = rr(2, 9); a = rr(2, 9);
         ans = a * mul;
+        if (Math.random() < 0.4) {
+          return mk('△ = □ × ' + mul + ' 이에요. △가 ' + ans + '일 때 □는?', a, numWrongs(a),
+            ans + '÷' + mul + ' = ' + a + '이므로 □는 ' + a + '예요.',
+            '□ 1 2 3 □\n△ ' + mul + ' ' + (mul * 2) + ' ' + (mul * 3) + ' ' + ans,
+            { formLabel: '거꾸로 생각하기' });
+        }
         return mk('□가 1씩 커질 때 △는 ' + mul + '씩 커져요. □가 ' + a + '일 때 △는?', ans, numWrongs(ans, mul),
-          '△ = □ × ' + mul + ' 이에요. ' + a + '×' + mul + ' = ' + ans + '!', '□ 1 2 3 ' + a + '\n△ ' + mul + ' ' + (mul * 2) + ' ' + (mul * 3) + ' □');
+          '△ = □ × ' + mul + ' 이에요. ' + a + '×' + mul + ' = ' + ans + '!', '□ 1 2 3 ' + a + '\n△ ' + mul + ' ' + (mul * 2) + ' ' + (mul * 3) + ' □',
+          { formLabel: '대응 찾기' });
       }
       case 'fracReduce': {
         var base = rr(2, 8), g = rr(2, 6);
@@ -465,6 +795,14 @@
           wrongs = [fracStr(fn + g, fd2), fracStr(fn, fd2 + g), (fn / g) + '/' + fd2];
           return mk(fn + '/' + fd2 + '을(를) 약분하면?', ans, wrongs,
             '분자와 분모를 ' + g + '로 나누면 ' + ans + '이에요.');
+        }
+        if (Math.random() < 0.35) {
+          var eqN = base, eqD = base + rr(1, 4), eqK = rr(2, 5);
+          ans = (eqN * eqK) + '/' + (eqD * eqK);
+          return mk(eqN + '/' + eqD + '와 크기가 같은 분수는?', ans,
+            [(eqN + 1) + '/' + eqD, eqN + '/' + (eqD + 1), (eqN * eqK) + '/' + eqD],
+            '분자와 분모에 같은 수 ' + eqK + '를 곱하면 크기가 같아요. ' + ans + '!',
+            '', { formLabel: '같은 크기 찾기' });
         }
         var dA = pick([2, 3, 4, 6]), dB = pick([3, 4, 6, 8]);
         ans = (dA * dB) / gcd(dA, dB);
@@ -479,14 +817,27 @@
         var sumN = a * (lcm / dd[0]) + b * (lcm / dd[1]);
         ans = fracStr(sumN, lcm);
         wrongs = [fracStr(a + b, dd[0] + dd[1]), fracStr(sumN + 1, lcm), fracStr(sumN, lcm + 1)];
+        if (Math.random() < 0.3) {
+          return mk(a + '/' + dd[0] + ' + □ = ' + ans + '  □는?', b + '/' + dd[1],
+            [fracStr(b + 1, dd[1]), fracStr(Math.max(1, b - 1), dd[1]), b + '/' + (dd[1] + 1)],
+            '통분해서 더하면 ' + ans + '예요. □는 ' + b + '/' + dd[1] + '!', '',
+            { formLabel: '빈칸 문제' });
+        }
         return mk(a + '/' + dd[0] + ' + ' + b + '/' + dd[1] + ' = ?', ans, wrongs,
-          '통분하면 ' + (a * (lcm / dd[0])) + '/' + lcm + ' + ' + (b * (lcm / dd[1])) + '/' + lcm + ' = ' + ans + '예요.');
+          '통분하면 ' + (a * (lcm / dd[0])) + '/' + lcm + ' + ' + (b * (lcm / dd[1])) + '/' + lcm + ' = ' + ans + '예요.',
+          '', { formLabel: '계산 문제' });
       }
       case 'area': {
         var form2 = ri(3);
         a = rr(3, 15); b = rr(3, 12);
         if (form2 === 0) { ans = a * b; return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm인 직사각형의 넓이는 몇 cm²일까요?', ans, numWrongs(ans, a), '직사각형 넓이 = 가로 × 세로 = ' + a + '×' + b + ' = ' + ans + 'cm²!'); }
         if (form2 === 1) { ans = (a + b) * 2; return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm인 직사각형의 둘레는 몇 cm일까요?', ans, numWrongs(ans, 2), '둘레 = (가로+세로)×2 = ' + ans + 'cm!'); }
+        if (form2 === 2 && Math.random() < 0.4) {
+          ans = b;
+          return mk('넓이가 ' + (a * b) + 'cm²이고 가로가 ' + a + 'cm인 직사각형의 세로는 몇 cm일까요?', ans,
+            numWrongs(ans), (a * b) + '÷' + a + ' = ' + b + 'cm예요.', '',
+            { formLabel: '거꾸로 생각하기' });
+        }
         var base2 = pick([4, 6, 8, 10, 12]); var ht = rr(3, 12);
         ans = base2 * ht / 2;
         return mk('밑변 ' + base2 + 'cm, 높이 ' + ht + 'cm인 삼각형의 넓이는 몇 cm²일까요?', ans, numWrongs(ans, ht), '삼각형 넓이 = 밑변 × 높이 ÷ 2 = ' + ans + 'cm²!', '🔺');
@@ -499,14 +850,28 @@
           : mode === '올림' ? (n % 100 === 0 ? n : (Math.floor(n / 100) + 1) * 100)
             : (tensDigit >= 5 ? (Math.floor(n / 100) + 1) * 100 : Math.floor(n / 100) * 100);
         wrongs = [ans + 100, ans - 100, Math.floor(n / 10) * 10].filter(function (x) { return x >= 0; });
+        if (mode === '반올림' && Math.random() < 0.35) {
+          var target100 = rr(2, 9) * 100;
+          var okN = target100 + rr(-40, 40);
+          return mk('백의 자리까지 반올림하면 ' + target100 + '이 되는 수는?', okN,
+            [target100 + 60, target100 - 60, target100 + 90],
+            okN + '은(는) ' + target100 + '에 가까워서 반올림하면 ' + target100 + '이에요.', '',
+            { formLabel: '거꾸로 생각하기' });
+        }
         return mk(n + '을(를) 백의 자리까지 ' + mode + '하면?', ans, wrongs,
-          mode + '하면 ' + ans + '이에요. (십의 자리 숫자는 ' + tensDigit + ')');
+          mode + '하면 ' + ans + '이에요. (십의 자리 숫자는 ' + tensDigit + ')', '',
+          { formLabel: '어림하기' });
       }
       case 'fracMul': {
         var d3 = rr(2, 9), n3 = rr(1, d3 + 3);
         if (diff === 0 || Math.random() < 0.5) {
           var k2 = rr(2, 6);
           ans = fracStr(n3 * k2, d3);
+          if (Math.random() < 0.3) {
+            return mk(n3 + '/' + d3 + ' × □ = ' + ans + '  □는?', k2, numWrongs(k2),
+              n3 + '/' + d3 + '×' + k2 + ' = ' + ans + '이므로 □는 ' + k2 + '예요.', '',
+              { formLabel: '빈칸 문제' });
+          }
           return mk(n3 + '/' + d3 + ' × ' + k2 + ' = ?', ans,
             [fracStr(n3 * k2, d3 * k2), fracStr(n3 + k2, d3), fracStr(n3 * k2 + 1, d3)],
             '분자에만 곱해요. ' + (n3 * k2) + '/' + d3 + ' = ' + ans + '!');
@@ -522,31 +887,67 @@
         if (diff === 0 || Math.random() < 0.5) {
           b = rr(2, 9);
           ans = decStr(Math.round(a * b * 100) / 100);
+          if (Math.random() < 0.3) {
+            return mk(decStr(a) + ' × □ = ' + ans + '  □는?', b, numWrongs(b),
+              decStr(a) + '×' + b + ' = ' + ans + '이므로 □는 ' + b + '예요.', '',
+              { formLabel: '빈칸 문제' });
+          }
           return mk(decStr(a) + ' × ' + b + ' = ?', ans, decWrongs(parseFloat(ans)),
-            '자연수처럼 곱하고 소수점을 맞춰요. 답은 ' + ans + '!');
+            '자연수처럼 곱하고 소수점을 맞춰요. 답은 ' + ans + '!', '', { formLabel: '계산 문제' });
         }
         b = rr(11, 55) / 10;
         ans = decStr(Math.round(a * b * 100) / 100);
+        if (Math.random() < 0.3) {
+          return mk(decStr(a) + ' × □ = ' + ans + '  □는?', decStr(b), decWrongs(b),
+            decStr(a) + '×' + decStr(b) + ' = ' + ans + '이므로 □는 ' + decStr(b) + '예요.', '',
+            { formLabel: '빈칸 문제' });
+        }
         return mk(decStr(a) + ' × ' + decStr(b) + ' = ?', ans, decWrongs(parseFloat(ans)),
-          '소수점 아래 자리 수를 세어 찍으면 ' + ans + '예요.');
+          '소수점 아래 자리 수를 세어 찍으면 ' + ans + '예요.', '', { formLabel: '계산 문제' });
       }
       case 'cuboid': {
         /* 직육면체·부피 단원에도 전개도 조작형을 섞는다(겉넓이 이해와 연결) */
         if (Math.random() < (opt.volume ? 0.2 : 0.35)) return geoNetQuestion(diff);
         if (diff === 0) {
+          var cForm2 = ri(3);
+          if (cForm2 === 1) {
+            return mk('면이 6개, 모서리가 12개, 꼭짓점이 8개인 입체도형은?', '직육면체',
+              ['원기둥', '삼각기둥', '구'],
+              '면 6개·모서리 12개·꼭짓점 8개는 직육면체예요.', '🧊', { formLabel: '거꾸로 생각하기' });
+          }
+          if (cForm2 === 2) {
+            return mk('직육면체의 면과 꼭짓점을 모두 더하면 몇 개일까요?', 14, numWrongs(14, 2),
+              '면 6개 + 꼭짓점 8개 = 14개예요.', '🧊', { formLabel: '모두 세기' });
+          }
           var part = pick([['면', 6], ['모서리', 12], ['꼭짓점', 8]]);
           return mk('직육면체의 ' + part[0] + '은(는) 몇 개일까요?', part[1], numWrongs(part[1], 2),
-            '직육면체는 면 6개, 모서리 12개, 꼭짓점 8개예요.', '🧊');
+            '직육면체는 면 6개, 모서리 12개, 꼭짓점 8개예요.', '🧊', { formLabel: '개념 확인' });
         }
         a = rr(2, 9); b = rr(2, 8); c = rr(2, 7);
+        if (Math.random() < 0.3) {
+          ans = a * b;
+          return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm인 직육면체 한 면의 넓이는 몇 cm²일까요?', ans,
+            numWrongs(ans, a), '한 면의 넓이 = 가로 × 세로 = ' + a + '×' + b + ' = ' + ans + 'cm²!',
+            '🧊', { formLabel: '한 면 넓이' });
+        }
         if (opt.volume) {
           ans = a * b * c;
+          if (Math.random() < 0.4) {
+            return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm, 높이 ' + c + 'cm인 상자에 물을 가득 채우면 몇 cm³일까요?', ans,
+              numWrongs(ans, a * b), '부피 = 가로 × 세로 × 높이 = ' + ans + 'cm³!', '📦',
+              { formLabel: '이야기 문제' });
+          }
           return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm, 높이 ' + c + 'cm인 직육면체의 부피는 몇 cm³일까요?', ans, numWrongs(ans, a * b),
-            '부피 = 가로 × 세로 × 높이 = ' + ans + 'cm³!');
+            '부피 = 가로 × 세로 × 높이 = ' + ans + 'cm³!', '', { formLabel: '부피 구하기' });
         }
         ans = 2 * (a * b + b * c + c * a);
+        if (Math.random() < 0.4) {
+          return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm, 높이 ' + c + 'cm인 상자를 포장지로 감싸려면 포장지가 몇 cm² 필요할까요?', ans,
+            numWrongs(ans, 10), '여섯 면의 넓이를 모두 더하면 ' + ans + 'cm²예요!', '🎁',
+            { formLabel: '이야기 문제' });
+        }
         return mk('가로 ' + a + 'cm, 세로 ' + b + 'cm, 높이 ' + c + 'cm인 직육면체의 겉넓이는 몇 cm²일까요?', ans, numWrongs(ans, 10),
-          '마주 보는 면끼리 같아요. 겉넓이는 ' + ans + 'cm²!');
+          '마주 보는 면끼리 같아요. 겉넓이는 ' + ans + 'cm²!', '', { formLabel: '겉넓이 구하기' });
       }
       case 'average': {
         var cnt = pick([3, 4, 5]);
@@ -557,8 +958,15 @@
         vals.push(avg * cnt - sum);
         if (vals[cnt - 1] <= 0) return gen('average', opt, diff);
         ans = avg;
+        if (Math.random() < 0.35) {
+          var shownVals = vals.slice(0, cnt - 1).join(', ') + ', □';
+          return mk(shownVals + ' 의 평균이 ' + avg + '이에요. □는?', vals[cnt - 1], numWrongs(vals[cnt - 1]),
+            '모두 더하면 ' + (avg * cnt) + '이어야 해요. □는 ' + vals[cnt - 1] + '!', '',
+            { formLabel: '빈칸 문제' });
+        }
         return mk(vals.join(', ') + ' 의 평균은?', ans, numWrongs(ans),
-          '모두 더해 ' + (avg * cnt) + ', ' + cnt + '로 나누면 평균 ' + avg + '예요.');
+          '모두 더해 ' + (avg * cnt) + ', ' + cnt + '로 나누면 평균 ' + avg + '예요.', '',
+          { formLabel: '평균 구하기' });
       }
       case 'fracDiv': {
         var d5 = rr(2, 9), n5 = rr(1, d5 + 2);
@@ -566,6 +974,11 @@
         if (form3 === 0) {
           var k3 = rr(2, 6);
           ans = fracStr(n5, d5 * k3);
+          if (Math.random() < 0.3) {
+            return mk(n5 + '/' + d5 + ' ÷ □ = ' + ans + '  □는?', k3, numWrongs(k3),
+              n5 + '/' + d5 + '÷' + k3 + ' = ' + ans + '이므로 □는 ' + k3 + '예요.', '',
+              { formLabel: '빈칸 문제' });
+          }
           return mk(n5 + '/' + d5 + ' ÷ ' + k3 + ' = ?', ans,
             [fracStr(n5 * k3, d5), fracStr(n5, d5 + k3), fracStr(n5 + 1, d5 * k3)],
             '자연수로 나누면 분모에 곱해요. 답은 ' + ans + '!');
@@ -600,14 +1013,24 @@
           b = rr(2, 9); var qq = rr(11, 95) / 10;
           a = Math.round(b * qq * 10) / 10;
           ans = decStr(qq);
+          if (Math.random() < 0.3) {
+            return mk(decStr(a) + ' ÷ □ = ' + ans + '  □는?', b, numWrongs(b),
+              ans + '×' + b + ' = ' + decStr(a) + '이므로 □는 ' + b + '예요.', '',
+              { formLabel: '빈칸 문제' });
+          }
           return mk(decStr(a) + ' ÷ ' + b + ' = ?', ans, decWrongs(qq),
-            '소수점을 맞춰 나누면 ' + ans + '예요.');
+            '소수점을 맞춰 나누면 ' + ans + '예요.', '', { formLabel: '계산 문제' });
         }
         b = rr(2, 9) / 10; var qq2 = rr(3, 25);
         a = Math.round(b * qq2 * 100) / 100;
         ans = qq2;
+        if (Math.random() < 0.3) {
+          return mk('□ ÷ ' + decStr(b) + ' = ' + qq2 + '  □는?', decStr(a), decWrongs(a),
+            decStr(b) + '×' + qq2 + ' = ' + decStr(a) + '이므로 □는 ' + decStr(a) + '예요.', '',
+            { formLabel: '빈칸 문제' });
+        }
         return mk(decStr(a) + ' ÷ ' + decStr(b) + ' = ?', ans, numWrongs(ans),
-          '두 수에 10을 곱해 자연수 나눗셈으로 바꿔요. 답은 ' + ans + '!');
+          '두 수에 10을 곱해 자연수 나눗셈으로 바꿔요. 답은 ' + ans + '!', '', { formLabel: '계산 문제' });
       }
       case 'ratio': {
         var total = pick([10, 20, 25, 50, 100, 200]);
@@ -616,23 +1039,41 @@
         if (pct !== Math.floor(pct)) return gen('ratio', opt, diff);
         ans = pct + '%';
         wrongs = [(pct + 10) + '%', Math.max(0, pct - 10) + '%', part3 + '%'];
+        if (Math.random() < 0.35) {
+          return mk('전체 ' + total + '명의 ' + pct + '%는 몇 명일까요?', part3, numWrongs(part3, 5),
+            total + '×' + (pct / 100) + ' = ' + part3 + '명이에요.', '', { formLabel: '거꾸로 생각하기' });
+        }
         return mk('전체 ' + total + '명 중 ' + part3 + '명은 전체의 몇 %일까요?', ans, wrongs,
-          part3 + '÷' + total + ' = ' + (pct / 100) + ' 이므로 ' + pct + '%예요.');
+          part3 + '÷' + total + ' = ' + (pct / 100) + ' 이므로 ' + pct + '%예요.', '',
+          { formLabel: '백분율 구하기' });
       }
       case 'graphPct': {
         var total2 = pick([20, 40, 50, 100, 200]);
         var pct2 = pick([10, 20, 25, 30, 40, 50, 60, 75, 80]);
         ans = total2 * pct2 / 100;
         if (ans !== Math.floor(ans)) return gen('graphPct', opt, diff);
+        if (Math.random() < 0.35) {
+          return mk('전체 ' + total2 + '명 중 어떤 항목이 ' + ans + '명이에요. 띠그래프에서 이 항목은 몇 %일까요?',
+            pct2 + '%', [(pct2 + 10) + '%', Math.max(0, pct2 - 10) + '%', ans + '%'],
+            ans + '÷' + total2 + ' = ' + (pct2 / 100) + ' 이므로 ' + pct2 + '%예요.', '📊',
+            { formLabel: '거꾸로 읽기' });
+        }
         return mk('띠그래프에서 어떤 항목이 ' + pct2 + '%예요. 전체가 ' + total2 + '명이라면 이 항목은 몇 명일까요?',
-          ans, numWrongs(ans, 5), total2 + '의 ' + pct2 + '%는 ' + ans + '명이에요.', '📊');
+          ans, numWrongs(ans, 5), total2 + '의 ' + pct2 + '%는 ' + ans + '명이에요.', '📊',
+          { formLabel: '그래프 읽기' });
       }
       case 'mixedFracDec': {
         var d7 = pick([2, 4, 5, 10, 20, 25]);
         n = rr(1, d7 - 1);
         ans = decStr(n / d7);
+        if (Math.random() < 0.4) {
+          return mk(ans + '을(를) 분수로 나타내면?', fracStr(n, d7),
+            [fracStr(n + 1, d7), fracStr(n, d7 + 1), fracStr(d7, n + d7)],
+            ans + ' = ' + n + '/' + d7 + ' = ' + fracStr(n, d7) + '이에요.', '',
+            { formLabel: '거꾸로 바꾸기' });
+        }
         return mk(n + '/' + d7 + '을(를) 소수로 나타내면?', ans, decWrongs(parseFloat(ans)),
-          n + '÷' + d7 + ' = ' + ans + '예요.');
+          n + '÷' + d7 + ' = ' + ans + '예요.', '', { formLabel: '분수를 소수로' });
       }
       case 'proportion': {
         var baseA = rr(2, 9), baseB = rr(2, 9), k4 = rr(2, 6);
@@ -651,6 +1092,12 @@
       }
       case 'circleArea': {
         var r2 = rr(2, 15);
+        if (Math.random() < 0.35) {
+          ans = decStr(Math.round(2 * 3.14 * r2 * 100) / 100);
+          return mk('지름이 ' + (r2 * 2) + 'cm인 원의 원주는 몇 cm일까요? (원주율 3.14)', ans, decWrongs(parseFloat(ans)),
+            '원주 = 지름 × 3.14 = ' + (r2 * 2) + '×3.14 = ' + ans + 'cm!', '⭕',
+            { formLabel: '지름으로 구하기' });
+        }
         if (Math.random() < 0.5) {
           ans = decStr(Math.round(2 * 3.14 * r2 * 100) / 100);
           return mk('반지름이 ' + r2 + 'cm인 원의 원주는 몇 cm일까요? (원주율 3.14)', ans, decWrongs(parseFloat(ans)),
@@ -671,36 +1118,60 @@
       ['모양을 바꾸지 않고 위치만 옮기는 것을 무엇이라고 할까요?', '밀기', ['뒤집기', '돌리기', '늘리기'], '그대로 쓱 옮기면 밀기예요.', '➡️'],
       ['거울에 비친 것처럼 좌우가 바뀌는 것은?', '뒤집기', ['밀기', '돌리기', '접기'], '좌우나 위아래가 바뀌면 뒤집기예요.', '🪞'],
       ['중심을 기준으로 빙글 도는 것은?', '돌리기', ['밀기', '뒤집기', '늘리기'], '시계 바늘처럼 도는 것은 돌리기예요.', '🔄'],
-      ['도형을 밀거나 뒤집거나 돌려도 변하지 않는 것은?', '모양과 크기', ['위치', '방향', '색깔만'], '움직여도 모양과 크기는 그대로예요.', '🔺']
+      ['도형을 밀거나 뒤집거나 돌려도 변하지 않는 것은?', '모양과 크기', ['위치', '방향', '색깔만'], '움직여도 모양과 크기는 그대로예요.', '🔺'],
+      ['오른쪽으로 쓱 옮기는 움직임은?', '밀기', ['뒤집기', '돌리기', '늘리기'], '모양 그대로 위치만 옮기면 밀기예요.', '➡️'],
+      ['위아래가 바뀌어 거울처럼 보이는 움직임은?', '뒤집기', ['밀기', '돌리기', '줄이기'], '좌우나 위아래가 바뀌면 뒤집기예요.', '🪞'],
+      ['시계 바늘처럼 빙글 도는 움직임은?', '돌리기', ['밀기', '뒤집기', '접기'], '중심을 기준으로 도는 것은 돌리기예요.', '🔄'],
+      ['도형을 뒤집으면 달라지는 것은?', '방향', ['모양', '크기', '변의 길이'], '뒤집으면 방향만 바뀌고 모양·크기는 그대로예요.', '🔺']
     ],
     triangle: [
       ['두 변의 길이가 같은 삼각형은?', '이등변삼각형', ['정삼각형', '직각삼각형', '둔각삼각형'], '두 변이 같으면 이등변삼각형이에요.', '🔺'],
       ['세 변의 길이가 모두 같은 삼각형은?', '정삼각형', ['이등변삼각형', '직각삼각형', '예각삼각형'], '세 변이 모두 같으면 정삼각형이에요.', '🔺'],
       ['한 각이 직각(90°)인 삼각형은?', '직각삼각형', ['예각삼각형', '둔각삼각형', '정삼각형'], '직각이 하나 있으면 직각삼각형이에요.', '📐'],
-      ['삼각형의 세 각의 합은 몇 도일까요?', '180°', ['90°', '270°', '360°'], '어떤 삼각형이든 세 각의 합은 180°예요.', '🔺']
+      ['삼각형의 세 각의 합은 몇 도일까요?', '180°', ['90°', '270°', '360°'], '어떤 삼각형이든 세 각의 합은 180°예요.', '🔺'],
+      ['세 각이 모두 예각인 삼각형은?', '예각삼각형', ['직각삼각형', '둔각삼각형', '정삼각형'], '세 각이 모두 90°보다 작으면 예각삼각형이에요.', '🔺'],
+      ['한 각이 둔각(90°보다 큼)인 삼각형은?', '둔각삼각형', ['예각삼각형', '직각삼각형', '이등변삼각형'], '둔각이 하나 있으면 둔각삼각형이에요.', '🔺'],
+      ['정삼각형의 한 각은 몇 도일까요?', '60°', ['90°', '45°', '30°'], '세 각이 같고 합이 180°라서 한 각은 60°예요.', '🔺'],
+      ['이등변삼각형에서 길이가 같은 것은?', '두 변', ['세 변 모두', '한 변만', '변은 다 달라요'], '이등변삼각형은 두 변의 길이가 같아요.', '🔺']
     ],
     quad: [
       ['마주 보는 두 쌍의 변이 서로 평행한 사각형은?', '평행사변형', ['사다리꼴', '마름모', '직사각형'], '두 쌍 다 평행하면 평행사변형이에요.', '▱'],
       ['네 변의 길이가 모두 같은 사각형은?', '마름모', ['평행사변형', '사다리꼴', '직사각형'], '네 변이 모두 같으면 마름모예요.', '🔷'],
       ['한 쌍의 변만 서로 평행한 사각형은?', '사다리꼴', ['평행사변형', '마름모', '정사각형'], '한 쌍만 평행하면 사다리꼴이에요.', '⏢'],
-      ['사각형의 네 각의 합은 몇 도일까요?', '360°', ['180°', '270°', '90°'], '사각형 네 각의 합은 360°예요.', '🟦']
+      ['사각형의 네 각의 합은 몇 도일까요?', '360°', ['180°', '270°', '90°'], '사각형 네 각의 합은 360°예요.', '🟦'],
+      ['네 각이 모두 직각인 사각형은?', '직사각형', ['마름모', '사다리꼴', '평행사변형'], '네 각이 모두 90°면 직사각형이에요.', '🟦'],
+      ['네 변과 네 각이 모두 같은 사각형은?', '정사각형', ['직사각형', '마름모', '사다리꼴'], '변도 각도 모두 같으면 정사각형이에요.', '🟦'],
+      ['평행사변형에서 마주 보는 변은?', '길이가 같아요', ['길이가 달라요', '항상 수직이에요', '만나서 만나요'], '평행사변형은 마주 보는 변의 길이가 같아요.', '▱'],
+      ['마름모의 네 변은?', '길이가 모두 같아요', ['두 개만 같아요', '모두 달라요', '한 개만 길어요'], '마름모는 네 변의 길이가 모두 같아요.', '🔷']
     ],
     symmetry: [
       ['정사각형의 대칭축은 몇 개일까요?', '4개', ['2개', '3개', '1개'], '정사각형은 가로·세로·대각선 2개, 모두 4개예요.', '🟦'],
       ['원의 대칭축은 몇 개일까요?', '무수히 많아요', ['1개', '2개', '4개'], '원은 중심을 지나는 모든 직선이 대칭축이에요.', '⭕'],
       ['모양과 크기가 똑같아 포개어지는 두 도형은?', '합동', ['대칭', '평행', '수직'], '똑같이 포개어지면 합동이에요.', '🔺🔺'],
-      ['접었을 때 완전히 겹치는 도형을 무엇이라고 할까요?', '선대칭도형', ['점대칭도형', '합동', '다각형'], '접어서 겹치면 선대칭도형이에요.', '🦋']
+      ['접었을 때 완전히 겹치는 도형을 무엇이라고 할까요?', '선대칭도형', ['점대칭도형', '합동', '다각형'], '접어서 겹치면 선대칭도형이에요.', '🦋'],
+      ['180° 돌렸을 때 처음과 겹치는 도형은?', '점대칭도형', ['선대칭도형', '합동', '다각형'], '반 바퀴 돌려 겹치면 점대칭도형이에요.', '🔄'],
+      ['정삼각형의 대칭축은 몇 개일까요?', '3개', ['1개', '2개', '6개'], '정삼각형은 꼭짓점마다 하나씩, 대칭축이 3개예요.', '🔺'],
+      ['합동인 두 도형에서 같은 것은?', '모양과 크기', ['위치', '방향만', '색깔만'], '합동은 모양과 크기가 똑같아요.', '🔺🔺'],
+      ['대칭축을 따라 접으면 겹치는 부분은?', '모양과 크기가 같아요', ['한쪽이 더 커요', '색이 바뀌어요', '겹치지 않아요'], '선대칭도형은 접으면 두 부분이 똑같이 겹쳐요.', '🦋']
     ],
     cylinder: [
       ['원기둥의 밑면은 어떤 모양일까요?', '원', ['삼각형', '사각형', '직사각형'], '원기둥의 두 밑면은 똑같은 원이에요.', '🥫'],
       ['원뿔의 꼭짓점은 몇 개일까요?', '1개', ['0개', '2개', '3개'], '원뿔은 뾰족한 꼭짓점이 1개예요.', '🍦'],
       ['구의 중심에서 겉면까지의 거리는?', '어디서나 같아요', ['위쪽이 길어요', '아래쪽이 길어요', '잴 수 없어요'], '구는 중심에서 겉면까지 거리가 모두 같아요.', '⚽'],
-      ['원기둥의 옆면을 펼치면 어떤 모양일까요?', '직사각형', ['원', '삼각형', '사다리꼴'], '원기둥 옆면은 펼치면 직사각형이 돼요.', '🥫']
+      ['원기둥의 옆면을 펼치면 어떤 모양일까요?', '직사각형', ['원', '삼각형', '사다리꼴'], '원기둥 옆면은 펼치면 직사각형이 돼요.', '🥫'],
+      ['원기둥의 밑면은 몇 개일까요?', '2개', ['1개', '3개', '0개'], '원기둥은 위아래에 똑같은 원 밑면이 2개예요.', '🥫'],
+      ['원뿔의 밑면은 어떤 모양일까요?', '원', ['삼각형', '사각형', '직사각형'], '원뿔의 밑면은 원이에요.', '🍦'],
+      ['공처럼 둥근 입체도형의 이름은?', '구', ['원기둥', '원뿔', '각기둥'], '어느 쪽에서 봐도 원으로 보이는 도형은 구예요.', '⚽'],
+      ['원뿔의 옆면을 펼치면 어떤 모양일까요?', '부채꼴', ['직사각형', '원', '삼각형'], '원뿔 옆면은 펼치면 부채꼴이 돼요.', '🍦']
     ],
     chance: [
       ['주사위를 던져 7이 나올 가능성은?', '불가능해요', ['확실해요', '반반이에요', '아마도요'], '주사위 눈은 1~6이라 7은 나올 수 없어요.', '🎲'],
       ['해가 동쪽에서 뜰 가능성은?', '확실해요', ['불가능해요', '반반이에요', '모르겠어요'], '해는 매일 동쪽에서 떠요. 확실해요!', '🌅'],
-      ['동전을 던져 앞면이 나올 가능성은?', '반반이에요', ['확실해요', '불가능해요', '조금이에요'], '앞면과 뒷면, 두 가지 중 하나라 반반이에요.', '🪙']
+      ['동전을 던져 앞면이 나올 가능성은?', '반반이에요', ['확실해요', '불가능해요', '조금이에요'], '앞면과 뒷면, 두 가지 중 하나라 반반이에요.', '🪙'],
+      ['주사위를 던져 1부터 6 중 하나가 나올 가능성은?', '확실해요', ['불가능해요', '반반이에요', '아마도요'], '주사위 눈은 1~6이라 반드시 그중 하나가 나와요.', '🎲'],
+      ['빨간 공만 든 주머니에서 파란 공을 뽑을 가능성은?', '불가능해요', ['확실해요', '반반이에요', '조금이에요'], '파란 공이 없으니 뽑을 수 없어요.', '🔴'],
+      ['내일 비가 올 가능성은 어떻게 말하면 좋을까요?', '아마도요', ['확실해요', '불가능해요', '반반이에요'], '날씨는 확실하지 않으니 “아마도”라고 말해요.', '🌧️'],
+      ['주사위를 던져 짝수가 나올 가능성은?', '반반이에요', ['확실해요', '불가능해요', '조금이에요'], '짝수는 2, 4, 6으로 여섯 개 중 세 개라 반반이에요.', '🎲']
     ]
   };
 
@@ -1410,11 +1881,70 @@
     }
     return null;
   }
+  var FORM_LABELS = {
+    count: '그림 세기', order: '순서 찾기', compareNum: '크기 비교', makeNum: '모으기·가르기',
+    shape: '모양 찾기', pattern: '규칙 찾기', compareUnit: '비교하기', place: '자리 찾기',
+    addsub: '계산 문제', clock: '시계 읽기', graph: '그래프 읽기', mulIntro: '묶어 세기',
+    gugu: '구구단', mul: '계산 문제', div: '계산 문제', length: '길이 계산', timeCalc: '시간 계산',
+    fracIntro: '분수 알기', circle: '원 알기', unitConv: '단위 바꾸기', bignum: '큰 수',
+    angle: '각도', concept: '개념 확인', geoMove: '그림 고르기', geoSym: '그림 고르기',
+    geoSolid: '그림 고르기', geoCylinder: '그림 고르기', rule: '규칙 찾기',
+    fracAddSame: '계산 문제', decAdd: '계산 문제', polygon: '개념 확인', mixed: '계산 순서',
+    factor: '약수·배수', correspond: '대응 찾기', fracReduce: '약분·통분', fracAddDiff: '계산 문제',
+    area: '둘레·넓이', round: '어림하기', fracMul: '계산 문제', decMul: '계산 문제',
+    cuboid: '입체도형', average: '평균 구하기', fracDiv: '계산 문제', prism: '입체도형',
+    decDiv: '계산 문제', ratio: '백분율', graphPct: '그래프 읽기', mixedFracDec: '분수와 소수',
+    proportion: '비례식', circleArea: '원의 넓이'
+  };
   function genForUnit(unit, diff) {
     var q = gen(unit.kind, unit.opt, diff);
     if (!q.tag || !TAG_LABELS[q.tag]) q.tag = tagForUnitKind(unit.kind, unit.opt, q.q);
     q.tagLabel = tagLabel(q.tag);
+    if (!q.formLabel) q.formLabel = FORM_LABELS[unit.kind] || '문제 풀기';
     return q;
+  }
+
+  /* ── 반복 방지 세션 빌더 ──
+     후보를 여러 개 만들어 점수가 가장 낮은 것을 고른다.
+     같은 문제 재출제 > 최근 세션에서 본 문제 > 직전과 같은 형태 > 같은 정답 순으로 피한다.
+     개념 은행처럼 풀 자체가 작은 단원은 중복을 허용하되 간격을 최대한 벌린다. */
+  function formKey(q) {
+    var holeAt = String(q.visual || '').indexOf('□');
+    return String(q.q).replace(/[0-9]+(\.[0-9]+)?/g, '#')
+      .replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, 'E') +
+      '|' + (q.formLabel || '') + '|' + holeAt;
+  }
+  function qKeyOf(unit, q) { return unit.id + '|' + wrongKey(q); }
+  function buildSessionQs(unit, diffs, avoidKeys, prevQ) {
+    var avoid = {};
+    (avoidKeys || []).forEach(function (k) { avoid[k] = 1; });
+    var qs = [], usedKeys = {}, formCounts = {};
+    var prev = prevQ || null;
+    diffs.forEach(function (diff) {
+      var best = null, bestScore = Infinity;
+      for (var t = 0; t < 60; t++) {
+        var cand = genForUnit(unit, diff);
+        var key = qKeyOf(unit, cand), form = formKey(cand);
+        var score = 0;
+        if (usedKeys[key]) score += 100;
+        if (avoid[key]) score += 45;
+        for (var j = Math.max(0, qs.length - 3); j < qs.length; j++) {
+          if (qKeyOf(unit, qs[j]) === key) score += 60;
+        }
+        if (prev && formKey(prev) === form) score += 12;
+        if (prev && prev.formLabel === cand.formLabel) score += 5;
+        if (prev && prev.ans === cand.ans) score += 4;
+        score += (formCounts[form] || 0) * 2;
+        if (score < bestScore) { bestScore = score; best = cand; }
+        if (bestScore === 0) break;
+        if (t >= 27 && bestScore < 45) break; /* 중복만 아니면 충분히 좋다 */
+      }
+      qs.push(best);
+      usedKeys[qKeyOf(unit, best)] = 1;
+      formCounts[formKey(best)] = (formCounts[formKey(best)] || 0) + 1;
+      prev = best;
+    });
+    return qs;
   }
 
   /* ══════════ 진도 저장 ══════════ */
@@ -1430,6 +1960,7 @@
     if (!Array.isArray(m.wrongs)) m.wrongs = [];   /* 📕 오답 노트 */
     m.wrongs = migrateWrongs(m.wrongs);            /* 예전 오답에 유형 태그 채우기(새 필드만) */
     if (typeof m.lastStudy !== 'string') m.lastStudy = '';
+    if (!Array.isArray(m.recentQs)) m.recentQs = []; /* 최근 출제 문제 키(반복 방지, 새 필드) */
     return m;
   }
   function unitProg(id) {
@@ -1448,17 +1979,24 @@
     return n;
   }
   /* 오늘의 코스 단원: 아직 별 2개 미만인 첫 단원, 다 했으면 가장 약한 단원 복습 */
-  function pickCourseUnit(grade, units) {
+  function pickCourseUnit(grade, units, excludeId) {
     var gr = gradeOf(grade), i, p;
     for (i = 0; i < gr.units.length; i++) {
+      if (gr.units[i].id === excludeId) continue;
       p = units[gr.units[i].id];
       if (!p || (p.stars || 0) < 2) return gr.units[i];
     }
-    var weakest = gr.units[0];
-    for (i = 1; i < gr.units.length; i++) {
-      if ((units[gr.units[i].id].best || 0) < (units[weakest.id].best || 0)) weakest = gr.units[i];
+    var weakest = null;
+    for (i = 0; i < gr.units.length; i++) {
+      if (gr.units[i].id === excludeId) continue;
+      if (!weakest || (units[gr.units[i].id].best || 0) < (units[weakest.id].best || 0)) weakest = gr.units[i];
     }
-    return weakest;
+    return weakest || gr.units[0];
+  }
+  /* 오늘 코스를 이미 끝냈으면 같은 날 다시 할 때 다른 단원으로 돌린다 */
+  function courseUnitForToday(m) {
+    var exclude = (m.days[todayKey(0)] && m.lastUnit) ? m.lastUnit : null;
+    return pickCourseUnit(m.grade, m.units, exclude);
   }
 
   /* ══════════ 📕 오답 노트 ══════════
@@ -1486,7 +2024,7 @@
     m.wrongs.push({
       key: key, q: q.q, ans: q.ans, choices: q.choices.slice(), explain: q.explain, visual: q.visual || '',
       visualSvg: q.visualSvg || '', choiceSvg: q.choiceSvg || null, meta: q.meta || null,
-      tag: tag, tagLabel: tagLabel(tag),
+      tag: tag, tagLabel: tagLabel(tag), formLabel: q.formLabel || '',
       unitId: unit ? unit.id : '', unitName: unit ? unit.name : '', grade: unit ? unit.grade : m.grade,
       diff: diff || 0, at: todayKey(0), tries: 1
     });
@@ -1565,8 +2103,8 @@
     view = 'home'; curUnit = null;
     var m = MS(), gr = gradeOf(m.grade);
     setTitle('🎓 학년별 수학');
-    var courseUnit = pickCourseUnit(m.grade, m.units);
     var doneToday = !!m.days[todayKey(0)];
+    var courseUnit = courseUnitForToday(m);
     var saved = savedSession();
 
     var gradeChips = GRADES.map(function (g) {
@@ -1653,16 +2191,22 @@
 
   /* ── 세션 시작 ── */
   function newSession(mode, unit, diff) {
-    var qs = [];
-    if (mode === 'course') {
-      qs = COURSE_DIFFS.map(function (d) { return genForUnit(unit, d); });
-    } else {
-      for (var i = 0; i < 12; i++) qs.push(genForUnit(unit, diff));
+    var m = MS();
+    var recent = m.recentQs || [];
+    var examples = buildSessionQs(unit, [0, 0], recent);
+    var avoid = recent.concat(examples.map(function (q) { return qKeyOf(unit, q); }));
+    var diffs = mode === 'course' ? COURSE_DIFFS
+      : [diff, diff, diff, diff, diff, diff, diff, diff, diff, diff, diff, diff];
+    var qs = buildSessionQs(unit, diffs, avoid, examples[examples.length - 1]);
+    if (mode !== 'concept' && App) {
+      /* 다음 세션에서 같은 문제가 바로 나오지 않게 최근 출제를 기억한다 */
+      m.recentQs = recent.concat(qs.map(function (q) { return qKeyOf(unit, q); })).slice(-48);
+      App.writeSave();
     }
     return {
       mode: mode, unitId: unit.id, grade: unit.grade, diff: diff,
       stage: mode === 'course' ? 'concept' : 'quiz',
-      cardIdx: 0, exIdx: 0, examples: [genForUnit(unit, 0), genForUnit(unit, 0)],
+      cardIdx: 0, exIdx: 0, examples: examples,
       qs: qs, idx: 0, correct: 0, wrong: [],
       reviewQs: [], reviewIdx: 0, reviewCorrect: 0,
       answeredChoice: null, finished: false, startedAt: Date.now()
@@ -1698,7 +2242,7 @@
   }
   function startCourse() {
     var m = MS();
-    var unit = pickCourseUnit(m.grade, m.units);
+    var unit = courseUnitForToday(m);
     S = newSession('course', unit, 1);
     App.show('mathstudy');
     saveSession();
@@ -1748,7 +2292,8 @@
       '<div class="ms-card-body">' + esc(card[1]) + '</div>' +
       '<button class="speak-btn" onclick="MathStudy.speakConcept()">🔊 읽어 주기</button></div>' +
       '<div class="ms-nav">' +
-      (S.cardIdx > 0 ? '<button class="gbtn gb" onclick="MathStudy.conceptPrev()">◀ 이전</button>' : '<span></span>') +
+      (S.cardIdx > 0 ? '<button class="gbtn gb" onclick="MathStudy.conceptPrev()">◀ 이전</button>'
+        : '<button class="gbtn gb" disabled style="opacity:.45" title="첫 카드예요">◀ 처음 카드</button>') +
       '<button class="gbtn gg" onclick="MathStudy.conceptNext()">' +
       (S.cardIdx < unit.concept.length - 1 ? '다음 카드 ▶' : '예제 따라 풀기 ▶') + '</button></div>' +
       '<div class="autosave-note js-autosave">💾 자동 저장됨 · 나가도 이어서 할 수 있어요</div>'
@@ -1778,6 +2323,7 @@
     } else {
       label = '🔁 틀린 문제 다시 풀기'; cur = S.reviewIdx + 1; total = S.reviewQs.length;
     }
+    if (q.formLabel) label += ' · ' + q.formLabel;
     var answered = S.answeredChoice != null;
     /* 답한 뒤에는 그림을 줄여 해설·다음 버튼까지 한 화면에 들어오게 한다 */
     function shrink(svg) {
@@ -1934,6 +2480,7 @@
       '<div class="ms-result-sub">' + esc(unit.name) + ' · ' + total + '문제 중 ' + S.correct + '개 정답 (' + pct + '점)<br>' +
       reviewMsg + (isCourse ? '<br>🔥 연속 학습 ' + streak() + '일째!' : '') + '</div>' +
       '<div class="ms-result-btns">' +
+      '<button class="gbtn gg" onclick="MathStudy.startQuizFromResult()">🔁 새 문제로 다시</button>' +
       (MS().wrongs.length ? '<button class="gbtn gg" onclick="MathStudy.startWrongNote()">📕 오답 노트 ' + MS().wrongs.length + '개</button>' : '') +
       '<button class="gbtn gg" onclick="MathStudy.home()">📚 단원 목록</button>' +
       '<button class="gbtn gb" onclick="App.home()">🏠 홈으로</button></div></div>'
@@ -1946,6 +2493,7 @@
     } else {
       App.showTip('🌱', '개념을 한 번 더 보고 다시 도전해 봐요!');
     }
+    if (isCourse) unitDiff = 1;
     S = null;
     curUnit = unit;
   }
@@ -1958,7 +2506,10 @@
       ? m.wrongs.filter(function (w) { return w.tag === tag; })
       : m.wrongs;
     if (!pool.length) { renderHome(); return; }
-    var items = pool.slice(0, 12);
+    /* 많이 틀린 문제를 먼저 고르되, 순서는 매번 섞어 같은 순서로 외우지 않게 한다 */
+    var items = Util.shuffle(pool.slice().sort(function (x, y) {
+      return (y.tries || 1) - (x.tries || 1);
+    }).slice(0, 12));
     var unit = unitOf(items[0].unitId) || pickCourseUnit(m.grade, m.units);
     S = {
       mode: 'wrong', unitId: unit.id, grade: unit.grade, diff: 1,
@@ -1971,7 +2522,7 @@
         return {
           q: w.q, ans: w.ans, choices: choices, explain: w.explain, visual: w.visual || '',
           visualSvg: w.visualSvg || '', choiceSvg: w.choiceSvg || null, meta: w.meta || null,
-          tag: w.tag, tagLabel: w.tagLabel
+          tag: w.tag, tagLabel: w.tagLabel, formLabel: w.formLabel || ''
         };
       }),
       wrongKeys: items.map(function (w) { return w.key; }),
@@ -2110,6 +2661,7 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       GRADES: GRADES, gen: gen, genForUnit: genForUnit, unitOf: unitOf, gradeOf: gradeOf,
+      buildSessionQs: buildSessionQs, formKey: formKey,
       pickCourseUnit: pickCourseUnit, CONCEPT_BANKS: CONCEPT_BANKS,
       TAG_LABELS: TAG_LABELS, tagForUnitKind: tagForUnitKind, inferWrongTag: inferWrongTag,
       migrateWrongs: migrateWrongs, wrongTypeCounts: wrongTypeCounts, wrongKey: wrongKey,

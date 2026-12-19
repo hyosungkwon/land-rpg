@@ -1,6 +1,8 @@
 /* kids-app/sw.js — 🌟 유아의 놀이터 전용 서비스워커 (범위: /kids-app/)
    상위 land-rpg 서비스워커가 이 폴더의 HTML을 자기 캐시(index.html)에 덮어쓰지 않도록
    더 좁은 범위의 워커로 직접 처리한다. 네트워크 우선 + 캐시는 오프라인 대비.
+   v22 (2026-12-19): 기존 기능 보강 — 플레이 통계·별점·부모 설정(stats.js), 홈 최근 플레이,
+     전용 manifest·설치 안내, 프리캐시는 코드 위주로 줄이고 그림은 고를 때 캐시(설치 용량 절감)
    v21 (2026-12-19): 영어·한글 단어 풀 확장(영어 96개·한글 코스 풀 138개, 알파벳 K~Z)
    v20 (2026-12-18): 틀린그림찾기 45장면 · 퍼즐 보너스 그림 36종 · 기억력 카드 테마 18종 (각 3배).
      신규 그림 파일은 프리캐시에 넣지 않고 고를 때 불러와 그때 캐시한다(설치 용량 유지).
@@ -17,11 +19,13 @@
    v9 (2026-12-15): 바둑 종국 죽은 돌 고르기 단계 + 상단 정보줄/기보 잘림 수정
    v8 (2026-12-15): 5단계 — ⚫⚪ 바둑 놀이(baduk.js: 배우기 7단계·급수별 AI 대전·함께하기)
    v7 (2026-11-26): 4단계 — 🤝 둘이 같이하기(duo.js) */
-const CACHE = 'kids-app-v21';
+const CACHE = 'kids-app-v22';
 const CORE = [
   './',
   './index.html',
   './style.css',
+  './js/stats.js',
+  './manifest.json',
   './js/data.js',
   './js/topics.js',
   './js/core.js',
@@ -49,40 +53,10 @@ const CORE = [
   './js/img-arcade-bg.js',
   './js/img-balloon-sky.js',
   './js/img-shadow-forest.js',
-  './js/img-memory-cardback.js',
   './js/img-puzzle.js',
   './js/img-fishing.js',
   './js/img-duo.js',
-  './js/img-art-e.js',
-  './js/diff-img-zoo.js',
-  './js/diff-img-sea.js',
-  './js/diff-img-picnic.js',
-  './js/diff-img-farm.js',
-  './js/diff-img-space.js',
-  './js/diff-img-winter.js',
-  './js/diff-img-fair.js',
-  './js/diff-img-market.js',
-  './js/diff-img-garden.js',
-  './js/diff-img-aquarium.js',
-  './js/diff-img-camp.js',
-  './js/diff-img-library.js',
-  './js/diff-img-bakery.js',
-  './js/diff-img-station.js',
-  './js/diff-img-beach.js',
-  './js/img-puzzle-train.js',
-  './js/img-puzzle-dino.js',
-  './js/img-puzzle-castle.js',
-  './js/img-puzzle-autumn.js',
-  './js/img-puzzle-zoo.js',
-  './js/img-puzzle-farm.js',
-  './js/img-puzzle-fair.js',
-  './js/img-puzzle-garden.js',
-  './js/img-memory-animal.js',
-  './js/img-memory-fruit.js',
-  './js/img-memory-car.js',
-  './js/img-memory-sea.js',
-  './js/img-memory-food.js',
-  './js/img-memory-music.js'
+  './js/img-art-e.js'
 ];
 
 self.addEventListener('install', (event) => {
